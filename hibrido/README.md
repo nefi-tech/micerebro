@@ -4,7 +4,7 @@ En el modo local todo vive en tu laptop. En el híbrido cambia una sola cosa:
 **tus notas se guardan también en un bucket de S3 tuyo**. La IA sigue siendo
 el modelo de tu laptop (Ollama), así que no pagas por ella.
 
-Sirve para tres cosas:
+Sirve para:
 
 - **Respaldo.** Si se malogra la laptop, tus notas siguen en tu bucket.
 - **Otra máquina.** Bajas tu cerebro en otra computadora y sigues ahí.
@@ -130,7 +130,7 @@ uv run cerebro subir
 ```
 
 Copia tu carpeta al bucket: las notas, la entrada y la estructura. Solo sube
-lo que falta o cambió, y no borra nada. Míralo en la consola de S3: son las
+lo que falta, y no borra ni pisa nada. Míralo en la consola de S3: son las
 mismas carpetas que ves en tu laptop.
 
 Esto se hace una vez. Desde aquí, cada nota nueva se copia sola.
@@ -159,7 +159,7 @@ abierta, cierra el programa (`Ctrl+C`) y vuelve a correr `uv run cerebro web`.
 uv run cerebro bajar
 ```
 
-Copia del bucket a tu carpeta lo que falta o cambió. Es lo que corres en otra
+Copia del bucket a tu carpeta lo que falta. Es lo que corres en otra
 computadora (con el repositorio, sus credenciales y el mismo `cerebro.json`), o
 después de anotar por la página de AWS.
 
@@ -196,9 +196,10 @@ carpeta y en el bucket.
 - **No borra.** Si borras una nota en tu laptop, sigue en el bucket, y el
   próximo `bajar` la trae de vuelta. Para borrarla de verdad, bórrala también
   en la consola de S3.
-- **No resuelve choques.** Si cambias la misma nota en dos lados, gana la
-  última copia que corras. Para una persona con una laptop y un celular no
-  suele pasar, porque el celular solo agrega notas.
+- **No pisa.** Si una nota está distinta en la laptop y en el bucket, `subir`
+  y `bajar` dejan la que había y guardan la otra al lado, con «(del bucket)» o
+  «(de la laptop)» en el nombre. Te avisan cuáles fueron: comparas, te quedas
+  con una y borras la otra.
 - **Copia solo texto** (`.md` y `.json`). Los audios que grabaste se quedan
   donde se grabaron.
 

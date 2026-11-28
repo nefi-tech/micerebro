@@ -1,13 +1,13 @@
 # Tu cerebro en una carpeta
 
-Sueltas lo que tienes en la cabeza, escrito o hablado. Se guarda tal cual, una
-IA lo parte en notas y las ordena en tus carpetas, y después le preguntas a tus
-notas.
+Sueltas lo que tienes en la cabeza, escrito o hablado. Se guarda tal como
+entró, una IA propone cómo partirlo en notas y en qué carpeta va cada una, y
+después le preguntas a tus notas.
 
-- **Es tuyo.** Las notas son archivos de texto en una carpeta de tu laptop.
-- **Es gratis y funciona sin internet.** La IA es un modelo abierto que corre
-  en tu máquina con Ollama.
-- **La IA ordena, no reescribe.** El texto de cada nota son tus palabras.
+Las notas son archivos de texto en una carpeta de tu laptop. La IA es un
+modelo abierto que corre en tu máquina con Ollama: no cuesta nada y funciona
+sin internet. Y solo ordena: el texto de cada nota sale de tus palabras, no de
+la IA.
 
 ## Los tres modos
 
@@ -46,15 +46,21 @@ Lo demás es igual en PowerShell y en bash:
 ollama pull qwen3.5:4b-q4_K_M
 git clone https://github.com/nefi-tech/micerebro.git
 cd micerebro
-uv sync --all-extras
+uv sync
 ```
 
 El modelo pesa 3.3 GB y se baja una sola vez. Todas las órdenes de este manual
 se corren desde la carpeta `micerebro`.
 
-`uv sync --all-extras` instala también lo opcional: la voz, el QR para el
-celular y la nube. Usa siempre esa orden completa: `uv sync` a secas quita lo
-opcional.
+Con eso basta para anotar y preguntar: el programa usa solo lo que trae
+Python. La voz, el QR para el celular y la nube necesitan librerías aparte. El
+día que las quieras, instálalas todas juntas:
+
+```
+uv sync --all-extras
+```
+
+No las instales de a una (`--extra voz`): cada orden quita las anteriores.
 
 ## 2. Crear tu cerebro
 
@@ -107,12 +113,13 @@ uv run cerebro anotar --archivo ejemplos/apuntes.txt
 
 Qué pasa por dentro:
 
-1. Tu texto se guarda completo en `00-Entrada/`.
+1. Tu texto se guarda en `00-Entrada/` sin quitarle ni un espacio. Esa copia
+   no se edita ni se pisa.
 2. El programa lo parte en frases y las numera.
-3. La IA recibe las frases numeradas y responde solo con números: de qué frase
-   a qué frase va cada nota y en qué carpeta.
-4. El programa corta tu texto y escribe las notas. La IA nunca escribe el
-   contenido, así que no puede inventar ni cambiar nada.
+3. La IA recibe las frases numeradas y propone, para cada nota: de qué frase a
+   qué frase va, en qué carpeta, un título y unas etiquetas.
+4. El programa corta tu texto por esos números y escribe las notas. El título
+   y las etiquetas son de la IA; el cuerpo de la nota son tus frases.
 
 ## 4. Preguntar
 
@@ -127,12 +134,15 @@ Salió de estas notas:
   [1] 2026-11-27  Préstamo a Marco  (40-Personal)
 ```
 
-Responde solo con tus notas y dice de cuál salió cada dato. Si no lo tiene, lo
-dice: «No lo tengo en tus notas».
+El modelo recibe solo las notas que el programa encontró y se le exige citar.
+Cada número es una nota que puedes abrir para comprobar: un modelo puede citar
+mal, así que la cita es una referencia, no una garantía. Si no encuentra nada,
+responde «No lo tengo en tus notas».
 
 ## 5. La página
 
-Lo mismo, con botones y con micrófono:
+Lo mismo, con botones. El micrófono necesita `uv sync --all-extras` y
+[ffmpeg](https://ffmpeg.org):
 
 ```
 uv run cerebro web
@@ -140,7 +150,7 @@ uv run cerebro web
 
 Se abre en <http://127.0.0.1:8765>. Para apagarla, `Ctrl+C`.
 
-**Desde tu celular.** Instala una vez el programa del túnel. En Windows
+**Desde tu celular.** Necesita `uv sync --all-extras` y el programa del túnel. En Windows
 (PowerShell): `winget install Cloudflare.cloudflared`. En Mac (bash):
 `brew install cloudflared`. Abre una terminal nueva y corre:
 
@@ -198,7 +208,7 @@ el de Luis; en la raíz, el tuyo.
 | Todo cae entero en `05-Bandeja/` | Ollama está apagado. Ábrelo o corre `ollama ps` |
 | «Falta la librería» | `uv sync --all-extras` |
 | «Todavía no hay un cerebro aquí» | `uv run cerebro crear` |
-| Una nota cayó en una carpeta que no era | Muévela a mano. El modelo de la laptop acierta unas 8 de cada 10; tus palabras nunca cambian |
+| Una nota cayó en una carpeta que no era | Muévela a mano. Un modelo chico a veces elige mal la carpeta |
 | No encuentra algo que anotaste | Pregunta con las palabras que usaste al anotar |
 
 ## Para leer el código
@@ -208,3 +218,9 @@ un solo archivo, en `web/`. Empieza por `cerebro/ordenar.py`.
 
 El detalle de cómo funciona cada paso está en
 [docs/como-funciona.md](docs/como-funciona.md).
+
+Las pruebas no usan IA ni internet:
+
+```
+uv run python -m unittest discover pruebas
+```

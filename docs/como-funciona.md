@@ -62,7 +62,7 @@ uv run cerebro crear --respuestas mi-cerebro/90-Sistema/estructura.json
 ```
 
 No pisa tus notas: solo actualiza la estructura y las reglas, y crea las
-carpetas nuevas. Tres cosas que conviene saber:
+carpetas nuevas. Ten presente:
 
 - **Un dominio nuevo recibe el siguiente número libre**, lo pongas donde lo
   pongas en el archivo. Si ya tienes `10-`, `20-`, `30-` y `40-`, el nuevo será
@@ -71,7 +71,7 @@ carpetas nuevas. Tres cosas que conviene saber:
 - **No borra ni mueve.** Si renombras un interés, la carpeta vieja se queda
   (bórrala a mano si está vacía) y las notas viejas no se mudan solas.
 - **Para qué es cada dominio** está en el campo `"para"`. La IA lo lee al
-  elegir carpeta, así que vale la pena escribirlo bien.
+  elegir carpeta, así que escríbelo claro.
 
 **Si recién empiezas y te salió mal** (por ejemplo, pusiste frases en vez de
 nombres), lo más simple es borrar la carpeta `mi-cerebro` y el archivo
@@ -79,11 +79,11 @@ nombres), lo más simple es borrar la carpeta `mi-cerebro` y el archivo
 
 ## Qué pasa con lo que anotas
 
-Este es el corazón del kit. Con el ejemplo de arriba:
+Con el ejemplo de anotar del `README.md`:
 
 **1. Tu texto entra tal cual a `00-Entrada/`.** Antes de que ninguna IA lo
 toque, se guarda completo, con la fecha y el medio (texto o voz). Esa carpeta
-nunca se edita: es tu respaldo de lo que de verdad dijiste.
+nunca se edita: es tu respaldo de lo que dijiste.
 
 ```
 00-Entrada/2026-11-27 131958 Hoy el profe dijo que el final de Cálcul.md
@@ -125,7 +125,10 @@ es un asunto), **a qué carpeta va**, **qué título lleva** y **qué etiquetas*
 (de 1 a 4) y tipo (nota, tarea, idea, reunion, referencia).
 
 **4. El programa corta tu texto y escribe cada nota.** El cuerpo de la nota sale
-de tus frases, no de la respuesta de la IA. Por eso no puede inventar ni
+de tus frases, no de la respuesta de la IA. Las frases de una misma nota se
+unen con un espacio (o con una línea en blanco, si venían en párrafos), así que
+los saltos de línea pueden cambiar; la copia exacta de lo que escribiste es la
+de `00-Entrada/`. Por eso no puede inventar ni
 «mejorar» nada. Si la IA falla o responde mal, el texto entero va a
 `05-Bandeja/`: nunca se pierde.
 

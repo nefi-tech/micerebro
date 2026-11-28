@@ -1,7 +1,7 @@
 """La página web, en tu laptop: `uv run cerebro web`.
 
 Es lo mismo que hacen las órdenes `anotar` y `preguntar`, pero con una página
-delante. Son dos cosas y ninguna es magia:
+delante. Son dos piezas:
 
 1. Un servidor web chiquito (viene con Python: `http.server`) que entrega el
    archivo `web/index.html` cuando abres http://127.0.0.1:8765.

@@ -26,6 +26,8 @@ from .buscar import parecidas, todas
 from .config import Config
 from .notas import (
     BANDEJA,
+    DE_LA_LAPTOP,
+    DEL_BUCKET,
     ENTRADA,
     INDICE,
     REGISTRO,
@@ -165,27 +167,37 @@ def anotar(config: Config, almacen: Almacen, texto: str, *, medio: str = "texto"
     Con la IA apagada (`"ia": "ninguna"`) solo guarda la entrada: queda
     pendiente y se ordena después con `ordenar_pendientes`, desde donde sí haya
     un modelo (tu laptop, por ejemplo)."""
-    texto = texto.strip()
-    if not texto:
+    if not texto.strip():
         return []
     ahora = datetime.now()
     origen = guardar_entrada(almacen, texto, medio, ahora)
     if config.ia == "ninguna":
         return []
-    return ordenar_entrada(config, almacen, origen, texto, ahora, medio)
+    return ordenar_entrada(config, almacen, origen, texto.strip(), ahora, medio)
 
 
 def guardar_entrada(almacen: Almacen, texto: str, medio: str, ahora: datetime) -> str:
-    """Lo que entra, tal cual, a `00-Entrada/`. Devuelve su clave."""
-    origen = f"{ENTRADA}/{ahora:%Y-%m-%d %H%M%S} {nombre_limpio(texto, 40)}.md"
-    almacen.escribir(origen, f"---\nfecha: {ahora:%Y-%m-%dT%H:%M:%S}\nmedio: {medio}\n---\n\n{texto}\n")
+    """Lo que entra a `00-Entrada/`, sin quitarle ni un espacio. Devuelve su clave.
+
+    Una captura nunca pisa a otra: si ya hay una entrada con ese nombre (dos
+    capturas en el mismo segundo que empiezan igual), a esta se le pone un número."""
+    base = f"{ENTRADA}/{ahora:%Y-%m-%d %H%M%S} {nombre_limpio(texto, 40)}"
+    origen, numero = f"{base}.md", 2
+    while almacen.existe(origen):
+        origen, numero = f"{base} ({numero}).md", numero + 1
+    final = "" if texto.endswith("\n") else "\n"
+    almacen.escribir(origen, f"---\nfecha: {ahora:%Y-%m-%dT%H:%M:%S}\nmedio: {medio}\n---\n\n{texto}{final}")
     return origen
 
 
 def pendientes(almacen: Almacen) -> list[str]:
     """Las entradas que todavía no se ordenaron: las que el registro no nombra."""
     registro = almacen.leer(REGISTRO) if almacen.existe(REGISTRO) else ""
-    entradas = [c for c in almacen.listar(f"{ENTRADA}/") if c.endswith(".md") and c.count("/") == 1]
+    entradas = [
+        c
+        for c in almacen.listar(f"{ENTRADA}/")
+        if c.endswith(".md") and c.count("/") == 1 and not c.endswith((f"{DEL_BUCKET}.md", f"{DE_LA_LAPTOP}.md"))
+    ]
     return [clave for clave in entradas if f"[[{clave.removesuffix('.md')}]]" not in registro]
 
 

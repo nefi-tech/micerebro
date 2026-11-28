@@ -24,7 +24,7 @@ from datetime import datetime
 
 from . import ia
 from .almacen import Almacen
-from .buscar import buscar, todas
+from .buscar import buscar, palabras, todas
 from .config import Config
 from .notas import Nota
 
@@ -82,6 +82,23 @@ class Respuesta:
         return [(i, nota) for i, nota in enumerate(self.fuentes, 1) if i in numeros]
 
 
+def _lo_que_toca(texto: str, buscadas: set[str], largo: int = 1500) -> str:
+    """Lo que el modelo lee de una nota. Si es corta, entera. Si es larga, los
+    pedazos que comparten palabras con la pregunta, en su orden, hasta `largo`
+    letras: así un dato que está al final no se queda fuera por estar al final."""
+    if len(texto) <= largo:
+        return texto
+    pedazos = [p.strip() for p in re.split(r"\n\s*\n|(?<=[.!?])\s+", texto) if p.strip()]
+    por_puntaje = sorted(range(len(pedazos)), key=lambda i: -len(buscadas & set(palabras(pedazos[i]))))
+    elegidos, total = [], 0
+    for i in por_puntaje:
+        if total + len(pedazos[i]) > largo and elegidos:
+            continue
+        elegidos.append(i)
+        total += len(pedazos[i])
+    return " [...] ".join(pedazos[i][:largo] for i in sorted(elegidos))
+
+
 def responder(
     config: Config, almacen: Almacen, pregunta: str, *, notas: list[Nota] | None = None, cuantas: int = 8
 ) -> Respuesta:
@@ -98,8 +115,10 @@ def responder(
         # Sin modelo no hay quien redacte, pero la búsqueda sigue funcionando.
         lineas = [f"[{i}] {nota.titulo}: {nota.texto[:200]}" for i, nota in enumerate(encontradas[:5], 1)]
         return Respuesta("La IA está apagada. Estas notas hablan de eso:\n\n" + "\n\n".join(lineas), encontradas[:5])
+    buscadas = set(palabras(pregunta + " " + " ".join(apoyo)))
     bloques = [
-        f"[{i}] {nota.fecha:%Y-%m-%d} | {nota.carpeta.replace('/', ' > ')} | {nota.titulo}\n{nota.texto[:1500]}"
+        f"[{i}] {nota.fecha:%Y-%m-%d} | {nota.carpeta.replace('/', ' > ')} | {nota.titulo}\n"
+        + _lo_que_toca(nota.texto, buscadas)
         for i, nota in enumerate(encontradas, 1)
     ]
     mensaje = "NOTAS:\n\n" + "\n\n".join(bloques) + f"\n\nPREGUNTA: {pregunta}"

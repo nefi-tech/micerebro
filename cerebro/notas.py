@@ -1,7 +1,7 @@
 """Cómo se escribe una nota: un archivo .md que Obsidian entiende.
 
 Arriba van los datos de la nota entre dos líneas `---` (Obsidian las llama
-propiedades) y debajo el texto, tal cual lo dijiste. Los enlaces a otras notas
+propiedades) y debajo el texto, hecho con tus frases. Los enlaces a otras notas
 van entre dobles corchetes: `[[otra nota]]`.
 
 La carpeta del cerebro queda así:
@@ -32,6 +32,9 @@ SISTEMA = "90-Sistema"
 ESTRUCTURA = f"{SISTEMA}/estructura.json"
 INDICE = f"{SISTEMA}/Indice.md"
 REGISTRO = f"{SISTEMA}/Registro.md"
+# Cuando un archivo está distinto en la laptop y en el bucket, no se pisa: el que
+# llega se guarda al lado con una de estas marcas en el nombre.
+DEL_BUCKET, DE_LA_LAPTOP = " (del bucket)", " (de la laptop)"
 
 PROHIBIDOS = re.compile(r'[\\/:*?"<>|#^\[\]]')
 

@@ -24,6 +24,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 from . import crear as creador
@@ -31,8 +32,8 @@ from .almacen import S3, Almacen, Carpeta, abrir
 from .buscar import todas
 from .config import ARCHIVO, Config, cargar
 from .ia import ErrorDeIA
-from .notas import ESTRUCTURA, es_nota
-from .ordenar import anotar, ordenar_pendientes, pendientes, rehacer_indice
+from .notas import DE_LA_LAPTOP, DEL_BUCKET, ESTRUCTURA, INDICE, REGISTRO, es_nota
+from .ordenar import anotar, guardar_entrada, ordenar_entrada, ordenar_pendientes, pendientes, rehacer_indice
 from .preguntar import responder
 from .voz import ErrorDeVoz, transcribir
 
@@ -94,11 +95,17 @@ def _anotar(config: Config, opciones: argparse.Namespace) -> None:
         _mostrar([], 0)
         return
     tandas = _tandas(texto)
-    if len(tandas) > 1:
-        print(f"Es un texto largo: lo ordeno en {len(tandas)} tandas de hasta {POR_TANDA} párrafos.")
+    if len(tandas) == 1:
+        inicio = time.perf_counter()
+        _mostrar(anotar(config, almacen, texto), time.perf_counter() - inicio)
+        return
+    # Un texto largo entra entero, una sola vez, y se ordena por partes.
+    print(f"Es un texto largo: lo ordeno en {len(tandas)} tandas de hasta {POR_TANDA} párrafos.")
+    ahora = datetime.now()
+    origen = guardar_entrada(almacen, texto, "texto", ahora)
     for tanda in tandas:
         inicio = time.perf_counter()
-        notas = anotar(config, almacen, tanda)
+        notas = ordenar_entrada(config, almacen, origen, tanda, ahora, "texto")
         _mostrar(notas, time.perf_counter() - inicio)
 
 
@@ -145,30 +152,69 @@ def _chat(config: Config, opciones: argparse.Namespace) -> None:
             print(f"  {error}")
 
 
-def _copiar(origen: Almacen, destino: Almacen) -> int:
-    """Copia lo que falta o cambió. No borra nada en el destino."""
-    en_destino = set(destino.listar())
-    textos = [c for c in origen.listar() if c.endswith((".md", ".json"))]
+def _unir_registros(aqui: str, llega: str) -> str:
+    """El registro solo crece: se queda lo que había y se añade lo que falta."""
+    lineas = aqui.rstrip("\n").splitlines()
+    vistas = set(lineas)
+    lineas += [linea for linea in llega.splitlines() if linea.strip() and linea not in vistas]
+    return "\n".join(lineas) + "\n"
 
-    def copiar(clave: str) -> int:
+
+def copiar(origen: Almacen, destino: Almacen, marca: str) -> tuple[int, list[str]]:
+    """Copia al destino lo que le falta. No borra y no pisa.
+
+    Si un archivo está en los dos lados y dice cosas distintas, el del destino
+    se queda como está y el que llega se guarda al lado, con `marca` en el
+    nombre («nota (del bucket).md»): tú decides con cuál te quedas. Devuelve
+    cuántos copió y cuáles chocaron.
+    """
+    en_destino = set(destino.listar())
+    textos = [c for c in origen.listar() if c.endswith((".md", ".json")) and c != INDICE]
+
+    def uno(clave: str) -> tuple[int, str]:
         contenido = origen.leer(clave)
-        if clave in en_destino and destino.leer(clave) == contenido:
-            return 0
-        destino.escribir(clave, contenido)
-        return 1
+        if clave not in en_destino:
+            destino.escribir(clave, contenido)
+            return 1, ""
+        actual = destino.leer(clave)
+        if actual == contenido:
+            return 0, ""
+        if clave == REGISTRO:
+            destino.escribir(clave, _unir_registros(actual, contenido))
+            return 1, ""
+        if clave.endswith((f"{DEL_BUCKET}.md", f"{DE_LA_LAPTOP}.md")):
+            return 0, ""
+        nombre, punto, extension = clave.rpartition(".")
+        copia = f"{nombre}{marca}{punto}{extension}"
+        if copia not in en_destino or destino.leer(copia) != contenido:
+            destino.escribir(copia, contenido)
+        return 0, clave
 
     with ThreadPoolExecutor(max_workers=16) as hilos:
-        return sum(hilos.map(copiar, textos))
+        resultados = list(hilos.map(uno, textos))
+    rehacer_indice(destino)  # el índice es una vista: se rehace con lo que quedó
+    return sum(copiados for copiados, _ in resultados), sorted(choque for _, choque in resultados if choque)
+
+
+def _avisar_choques(choques: list[str], marca: str) -> None:
+    if not choques:
+        return
+    print(f"\n{len(choques)} archivo(s) están distintos en los dos lados. No pisé ninguno:")
+    for clave in choques:
+        print(f"  {clave}")
+    print(f"El que llegó quedó al lado, con «{marca.strip()}» en el nombre. Compara, quédate con uno y borra el otro.")
 
 
 def _subir(config: Config, opciones: argparse.Namespace) -> None:
-    copiadas = _copiar(Carpeta(config.ruta), S3(config))
+    copiadas, choques = copiar(Carpeta(config.ruta), S3(config), DE_LA_LAPTOP)
     print(f"{copiadas} archivo(s) subidos de {config.ruta} a s3://{config.bucket}")
+    _avisar_choques(choques, DE_LA_LAPTOP)
 
 
 def _bajar(config: Config, opciones: argparse.Namespace) -> None:
-    copiadas = _copiar(S3(config), Carpeta(config.ruta))
+    copiadas, choques = copiar(S3(config), Carpeta(config.ruta), DEL_BUCKET)
     print(f"{copiadas} archivo(s) bajados de s3://{config.bucket} a {config.ruta}")
+    _avisar_choques(choques, DEL_BUCKET)
 
 
 def _estado(config: Config, opciones: argparse.Namespace) -> None:
