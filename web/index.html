@@ -170,7 +170,7 @@
         body: JSON.stringify(cuerpo),
       });
     } catch (error) {
-      throw new Error("La página no pudo hablar con el programa. ¿Sigue corriendo «uv run cerebro web»?");
+      throw new Error("La página no pudo hablar con el programa. En tu laptop, mira que siga corriendo «uv run cerebro web».");
     }
     const datos = await respuesta.json().catch(() => ({ error: "El programa no respondió bien." }));
     if (!respuesta.ok) {

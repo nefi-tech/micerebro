@@ -627,14 +627,20 @@ Para verlo en Obsidian: «Abrir carpeta como bóveda», eliges
 `luis/cerebro-de-luis` y pulsas `Ctrl+G`. Son 110 notas y 680 enlaces: 238 entre
 notas parecidas, y el resto son los de cada nota a su entrada y los del índice.
 
-## Lo que viene
+## Los otros dos modos: tus notas en la nube
 
-Este manual cubre el modo local. Faltan dos, que se agregan después:
+Este manual cubre el modo local. El mismo programa corre de dos maneras más,
+cada una con su manual. Hazlas después de tener el modo local andando.
 
-| Modo | Qué cambia |
-|---|---|
-| Todo en AWS | La misma página, subida a mano a S3, para anotar desde el celular |
-| Híbrido | Tus notas se copian a un bucket de S3 tuyo. La IA sigue en tu laptop |
+| Modo | Qué cambia | Cuesta | Manual |
+|---|---|---|---|
+| Híbrido | Tus notas se copian a un bucket de S3 tuyo. La IA sigue en tu laptop | Centavos al mes | [hibrido/README.md](hibrido/README.md) |
+| Todo en AWS | Una página para anotar y preguntar desde el celular. La IA es Amazon Bedrock | Cerca de 2 dólares al mes con uso diario | [aws/README.md](aws/README.md) |
+
+En los dos, lo que hay que crear en AWS se crea a mano en la consola, paso a
+paso, para que veas cada pieza: no hay nada que se cree solo. Los pasos de la
+consola todavía no se recorrieron a mano uno por uno; cada manual dice qué se
+probó y qué no.
 
 ## Qué se probó y qué no
 
