@@ -11,7 +11,7 @@ Una «clave» es la ruta de un archivo dentro del cerebro, con barras normales:
 
 En modo local solo se usa `Carpeta`. `S3` guarda las notas en la nube y
 `Espejo` (el modo híbrido) escribe en la carpeta y en el bucket a la vez. Los
-dos necesitan la librería boto3 (`uv sync --extra nube`).
+dos necesitan la librería boto3 (`uv sync --all-extras`).
 """
 
 from __future__ import annotations
@@ -83,7 +83,7 @@ def cliente_aws(config: Config, servicio: str) -> Any:
         import boto3
         from botocore.exceptions import ProfileNotFound
     except ImportError as error:
-        raise ValueError("Para usar AWS falta una librería. Corre: uv sync --extra nube") from error
+        raise ValueError("Para usar AWS falta una librería. Corre: uv sync --all-extras") from error
     try:
         sesion = boto3.Session(profile_name=config.perfil or None, region_name=config.region)
     except ProfileNotFound as error:

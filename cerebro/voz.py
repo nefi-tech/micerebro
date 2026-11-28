@@ -1,7 +1,7 @@
 """De audio a texto.
 
 - `whisper`: el modelo Whisper en tu laptop, con la librería faster-whisper
-  (`uv sync --extra voz`). Gratis y privado. La primera vez descarga el
+  (`uv sync --all-extras`). Gratis y privado. La primera vez descarga el
   modelo.
 - `transcribe`: Amazon Transcribe. El audio se sube a tu bucket, Transcribe lo
   lee de ahí y deja el resultado en el mismo bucket. Se paga por minuto de audio.
@@ -35,7 +35,7 @@ def _whisper(config: Config, ruta: Path) -> str:
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
-        raise ErrorDeVoz("Falta la librería: uv sync --extra voz") from error
+        raise ErrorDeVoz("Falta la librería: uv sync --all-extras") from error
     modelo = WhisperModel("small", device="cpu", compute_type="int8")
     try:
         segmentos, _ = modelo.transcribe(str(ruta), language=config.idioma, vad_filter=True)

@@ -288,7 +288,7 @@ Dos cosas pasan con un archivo así:
   modelo chico ordena bien seis párrafos y se confunde con treinta. En la prueba
   los 30 tardaron dos minutos en total, unos 20 a 30 segundos por tanda.
 
-Para el audio hace falta instalar el transcriptor con `uv sync --extra voz` y
+Para el audio hace falta instalar el transcriptor con `uv sync --all-extras` y
 tener [ffmpeg](https://ffmpeg.org) instalado. Transcribe en tu laptop con
 Whisper: el audio no sale de tu máquina.
 
@@ -492,7 +492,7 @@ Lo que sí comparten todos es la carpeta. Lo que guardaste sin ordenar desde el
 celular aparece en `estado` como «Sin ordenar», y `ordenar` lo procesa igual que
 si lo hubieras anotado con IA: mismo corte, mismas carpetas.
 
-El micrófono necesita lo mismo que `escuchar`: `uv sync --extra voz` y ffmpeg.
+El micrófono necesita lo mismo que `escuchar`: `uv sync --all-extras` y ffmpeg.
 
 **No es una caja negra.** Son dos archivos y los puedes leer:
 
@@ -519,14 +519,14 @@ la librería que dibuja el QR. En Windows (PowerShell):
 
 ```powershell
 winget install Cloudflare.cloudflared
-uv sync --extra voz --extra celular
+uv sync --all-extras
 ```
 
 En Mac (bash):
 
 ```bash
 brew install cloudflared
-uv sync --extra voz --extra celular
+uv sync --all-extras
 ```
 
 En Linux, `cloudflared` se instala con las instrucciones de su página:
@@ -641,6 +641,21 @@ En los dos, lo que hay que crear en AWS se crea a mano en la consola, paso a
 paso, para que veas cada pieza: no hay nada que se cree solo. Los pasos de la
 consola todavía no se recorrieron a mano uno por uno; cada manual dice qué se
 probó y qué no.
+
+## Lo opcional se instala una sola vez
+
+La voz, el QR del celular y la nube usan librerías que el modo local no
+necesita. Se instalan todas juntas con una orden:
+
+```
+uv sync --all-extras
+```
+
+Hazlo así y no de a una. `uv sync --extra voz` instala la voz pero **quita** las
+demás, porque `uv sync` deja la carpeta exactamente con lo que le nombras. Lo
+mismo pasa si después corres `uv sync` a secas: se van todas. Si un día el
+programa te dice que falta una librería que ya habías instalado, es eso:
+vuelve a correr `uv sync --all-extras`.
 
 ## Qué se probó y qué no
 

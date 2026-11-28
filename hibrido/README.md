@@ -20,15 +20,15 @@ Haz primero el modo local (el `README.md` de la raíz).
 
 1. Una cuenta de AWS, con una alarma de presupuesto de 1 dólar (consola,
    «Budgets»). Ponla antes de crear nada.
-2. La librería para hablar con S3. En la carpeta del repositorio:
+2. Las librerías opcionales, entre ellas la que habla con S3. En la carpeta
+   del repositorio:
 
 ```
-uv sync --extra nube
+uv sync --all-extras
 ```
 
-   Ojo: `uv sync` deja instalado solo lo que le nombras. Si ya usabas la voz o
-   el QR del celular, nómbralos también: `uv sync --extra nube --extra voz
-   --extra celular`.
+   Instala de una vez todo lo opcional: S3, la voz y el QR del celular. Si ya
+   la corriste antes, no hace falta repetirla.
 3. El programa de AWS para la terminal (AWS CLI), para guardar tus
    credenciales: <https://aws.amazon.com/cli/>.
 

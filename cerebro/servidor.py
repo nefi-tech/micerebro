@@ -297,7 +297,7 @@ def _qr(direccion: str) -> None:
     try:
         import segno
     except ImportError:
-        print("(Para ver aquí un QR y no tipear la dirección: uv sync --extra celular)")
+        print("(Para ver aquí un QR y no tipear la dirección: uv sync --all-extras)")
         return
     segno.make(direccion, error="l").terminal(compact=True, border=2)
 

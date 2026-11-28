@@ -100,12 +100,12 @@ def _bedrock(config: Config, sistema: str, mensaje: str, json: bool) -> str:
 
 
 def _claude(config: Config, sistema: str, mensaje: str, json: bool) -> str:
-    """La API de Anthropic con su librería oficial (`uv sync --extra claude`).
+    """La API de Anthropic con su librería oficial (`uv sync --all-extras`).
     La clave se lee sola de la variable ANTHROPIC_API_KEY."""
     try:
         import anthropic
     except ImportError as error:
-        raise ErrorDeIA("Falta la librería: uv sync --extra claude") from error
+        raise ErrorDeIA("Falta la librería: uv sync --all-extras") from error
     try:
         respuesta = anthropic.Anthropic().beta.messages.create(
             model=config.modelo_efectivo,
