@@ -1,4 +1,4 @@
-"""El cerebro de Luis Martínez, escrito a mano para la demo.
+"""El cerebro de Luis Martínez, escrito a mano como ejemplo.
 
 Luis es un personaje inventado: 22 años, noveno ciclo de Ingeniería de Sistemas,
 practicante de backend en una fintech que no existe (Kallpa Pagos). Vive en Los

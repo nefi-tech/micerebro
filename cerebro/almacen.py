@@ -1,14 +1,16 @@
 """Dónde viven las notas: una carpeta de tu laptop o un bucket de S3.
 
-Las dos clases hacen lo mismo con las mismas cuatro funciones. El resto del
-programa no sabe cuál está usando: por eso pasar a la nube es una línea de
-configuración.
+Las dos clases tienen las mismas funciones. El resto del programa no sabe cuál
+está usando: por eso pasar a la nube es una línea de configuración.
 
     leer(clave) -> texto          escribir(clave, texto)
     listar(prefijo) -> claves     existe(clave) -> sí o no
 
 Una «clave» es la ruta de un archivo dentro del cerebro, con barras normales:
-`10-Estudio/Calculo-III/20261124-examen-final.md`.
+`10-Estudio/Cálculo III/Exámenes/2026-11-24 Fecha del final.md`.
+
+En modo local solo se usa `Carpeta`. `S3` es para guardar las notas en la nube
+y necesita la librería boto3 (`uv sync --extra nube`).
 """
 
 from __future__ import annotations
@@ -75,7 +77,10 @@ class S3:
     """
 
     def __init__(self, bucket: str, region: str) -> None:
-        import boto3
+        try:
+            import boto3
+        except ImportError as error:
+            raise ValueError("Para usar S3 falta una librería. Corre: uv sync --extra nube") from error
 
         if not bucket:
             raise ValueError("Falta el nombre del bucket (CEREBRO_BUCKET o `bucket` en cerebro.json).")

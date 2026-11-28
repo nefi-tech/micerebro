@@ -35,10 +35,11 @@ cambian, hay un bloque para cada uno, con su nombre encima.
 
 ## Paso 1: instalar
 
-Necesitas tres cosas:
+Necesitas cuatro cosas:
 
 | Qué | Para qué | Dónde |
 |---|---|---|
+| Git | Copiar este repositorio a tu laptop | <https://git-scm.com/downloads> |
 | Python 3.11 o más nuevo | Correr el kit | <https://www.python.org/downloads/> |
 | uv | Instalar el kit con una sola orden | <https://docs.astral.sh/uv/> |
 | Ollama y un modelo | La IA que ordena y responde, en tu laptop | <https://ollama.com> |
@@ -61,11 +62,10 @@ Bajar el modelo, que pesa 3.3 GB. Igual en PowerShell y en bash:
 ollama pull qwen3.5:4b-q4_K_M
 ```
 
-Clonar e instalar (cambia la dirección por la de este repositorio). Igual en
-PowerShell y en bash:
+Clonar e instalar. Igual en PowerShell y en bash:
 
 ```
-git clone <dirección-del-repositorio> micerebro
+git clone https://github.com/nefi-tech/micerebro.git
 cd micerebro
 uv sync
 ```
@@ -96,7 +96,7 @@ uv run cerebro anotar "le presté 100 soles a Marco"
 | `uv` | El gestor del proyecto: sabe dónde está el Python de este proyecto |
 | `run` | Una orden de uv: «corre lo que sigue dentro de este proyecto» |
 | `cerebro` | El programa de este kit (`cerebro/cli.py`) |
-| `anotar` | Una de las órdenes del programa. Las otras: `crear`, `preguntar`, `chat`, `web` |
+| `anotar` | Una de las órdenes del programa. Están todas en la tabla «Todas las órdenes», más abajo |
 | `"..."` | El texto que le pasas a esa orden |
 
 **Qué es Ollama.** Es el programa que hace correr modelos de IA en tu laptop,
@@ -228,9 +228,16 @@ uv run cerebro crear --respuestas mi-cerebro/90-Sistema/estructura.json
 ```
 
 No pisa tus notas: solo actualiza la estructura y las reglas, y crea las
-carpetas nuevas. Lo que no hace es borrar ni mover: si renombras un interés, la
-carpeta vieja se queda (bórrala a mano si está vacía) y las notas viejas no se
-mudan solas.
+carpetas nuevas. Tres cosas que conviene saber:
+
+- **Un dominio nuevo recibe el siguiente número libre**, lo pongas donde lo
+  pongas en el archivo. Si ya tienes `10-`, `20-`, `30-` y `40-`, el nuevo será
+  `50-`. Los que ya existían conservan su carpeta, que está en el campo
+  `"carpeta"`. Al agregar uno, no escribas ese campo: lo pone el programa.
+- **No borra ni mueve.** Si renombras un interés, la carpeta vieja se queda
+  (bórrala a mano si está vacía) y las notas viejas no se mudan solas.
+- **Para qué es cada dominio** está en el campo `"para"`. La IA lo lee al
+  elegir carpeta, así que vale la pena escribirlo bien.
 
 **Si recién empiezas y te salió mal** (por ejemplo, pusiste frases en vez de
 nombres), lo más simple es borrar la carpeta `mi-cerebro` y el archivo
@@ -409,6 +416,8 @@ Salió de estas notas:
   [1] 2026-11-27  Final de Cálculo III e integrales triples  (10-Estudio/Cálculo III/Exámenes)
 ```
 
+Al final de cada respuesta sale además cuánto tardó y con qué modelo.
+
 Para varias preguntas seguidas: `uv run cerebro chat` (Enter vacío para salir).
 
 Cómo responde:
@@ -520,6 +529,9 @@ brew install cloudflared
 uv sync --extra voz --extra celular
 ```
 
+En Linux, `cloudflared` se instala con las instrucciones de su página:
+<https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/>
+
 Después de instalar `cloudflared`, abre una terminal nueva. Y luego, igual en
 PowerShell y en bash:
 
@@ -594,16 +606,19 @@ uv run python luis/generar.py
 cd luis
 uv run cerebro estado
 uv run cerebro preguntar "¿cuándo entrego el capítulo dos de la tesis?"
-uv run cerebro web
 cd ..
 ```
+
+Para usar la página con el cerebro de Luis, corre `uv run cerebro web` estando
+dentro de `luis/`.
 
 Las órdenes leen el `cerebro.json` de la carpeta donde las corres. Dentro de
 `luis/` trabajas con el cerebro de Luis (`luis/cerebro-de-luis`); en la raíz,
 con el tuyo (`mi-cerebro`). No se mezclan.
 
 Para verlo en Obsidian: «Abrir carpeta como bóveda», eliges
-`luis/cerebro-de-luis` y pulsas `Ctrl+G`. Son 110 notas con 680 enlaces.
+`luis/cerebro-de-luis` y pulsas `Ctrl+G`. Son 110 notas y 680 enlaces: 238 entre
+notas parecidas, y el resto son los de cada nota a su entrada y los del índice.
 
 ## Lo que viene
 
@@ -616,12 +631,12 @@ Este manual cubre el modo local. Faltan dos, que se agregan después:
 
 ## Qué se probó y qué no
 
-Probado el 2026-11-27 en una laptop con Windows 10, con Python 3.14, uv 0.13.6
+Probado el 2026-11-27 en una laptop con Windows 10, con Python 3.14, uv 0.13
 y el modelo `qwen3.5:4b-q4_K_M`, siguiendo este manual desde una carpeta recién
 creada, en PowerShell y en bash sobre Windows (Git Bash y MSYS2):
 
 - `uv sync`, `crear` (con preguntas y con archivo), `anotar`, `preguntar` y
-  `estado`. Anotar tardó entre 5 y 17 segundos y preguntar entre 1 y 2, con el
+  `estado`. Anotar tardó entre 5 y 20 segundos y preguntar entre 1 y 5, con el
   modelo ya despierto. La primera orden después de prender la laptop tarda más,
   porque Ollama tiene que cargar el modelo.
 - La página, pulsando sus botones en un navegador a 390 px de ancho: guardar una

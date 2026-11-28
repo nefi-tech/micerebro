@@ -174,7 +174,7 @@
     }
     const datos = await respuesta.json().catch(() => ({ error: "El programa no respondió bien." }));
     if (!respuesta.ok) {
-      const error = new Error(datos.error || datos.Message || "Algo falló (" + respuesta.status + ").");
+      const error = new Error(datos.error || "Algo falló (" + respuesta.status + ").");
       error.codigo = respuesta.status;
       throw error;
     }
@@ -205,7 +205,7 @@
 
   function tarjetaNota(nota) {
     const tarjeta = nodo("article", "tarjeta");
-    tarjeta.append(nodo("div", "carpeta", nota.carpeta.split("/").join(" › ")));
+    tarjeta.append(nodo("div", "carpeta", nota.carpeta.split("/").join(" > ")));
     tarjeta.append(nodo("h2", "", nota.titulo));
     tarjeta.append(nodo("p", "", nota.texto));
     if (nota.tags && nota.tags.length) tarjeta.append(nodo("div", "tags", nota.tags.map((t) => "#" + t).join(" ")));
@@ -218,7 +218,7 @@
     if (datos.transcripcion) caja.append(nodo("p", "dicho", "Dijiste: " + datos.transcripcion));
     datos.notas.forEach((nota) => caja.append(tarjetaNota(nota)));
     if (!datos.ordenado) {
-      decir("estadoAnotar", "Guardado en la entrada en " + datos.segundos + " s. Queda sin ordenar hasta que lo ordenes con IA.");
+      decir("estadoAnotar", "Guardado en la entrada en " + datos.segundos + " s. Queda sin ordenar. Para ordenarlo: uv run cerebro ordenar");
       return;
     }
     const cuantas = datos.notas.length === 1 ? "1 nota guardada" : datos.notas.length + " notas guardadas";
@@ -233,7 +233,7 @@
     const texto = $("texto").value.trim();
     if (!texto) { decir("estadoAnotar", "Escribe algo primero.", true); return; }
     ocupado(true);
-    const parar = espera("estadoAnotar", conIa() ? "Guardando y ordenando…" : "Guardando…");
+    const parar = espera("estadoAnotar", conIa() ? "Guardando y ordenando..." : "Guardando...");
     try {
       const datos = await llamar({ accion: "nota", texto, con_ia: conIa() });
       parar();
@@ -284,7 +284,7 @@
 
   async function enviarAudio(audio) {
     ocupado(true);
-    const parar = espera("estadoAnotar", conIa() ? "Transcribiendo y ordenando…" : "Transcribiendo…");
+    const parar = espera("estadoAnotar", conIa() ? "Transcribiendo y ordenando..." : "Transcribiendo...");
     try {
       const subida = await llamar({ accion: "subida", tipo: audio.type });
       const puesto = await fetch(subida.enlace, { method: "PUT", headers: { "content-type": subida.tipo }, body: audio });
@@ -301,7 +301,7 @@
     const pregunta = $("pregunta").value.trim();
     if (!pregunta) return;
     ocupado(true);
-    const parar = espera("estadoPreguntar", "Buscando en tus notas…");
+    const parar = espera("estadoPreguntar", "Buscando en tus notas...");
     try {
       const datos = await llamar({ accion: "preguntar", pregunta, con_ia: conIa() });
       parar();
@@ -314,7 +314,7 @@
         datos.fuentes.forEach((fuente) => {
           const item = nodo("li");
           item.append(nodo("b", "", "[" + fuente.numero + "] "), fuente.fecha + ", " + fuente.titulo);
-          item.append(nodo("div", "carpeta", fuente.carpeta.split("/").join(" › ")));
+          item.append(nodo("div", "carpeta", fuente.carpeta.split("/").join(" > ")));
           lista.append(item);
         });
         tarjeta.append(lista);

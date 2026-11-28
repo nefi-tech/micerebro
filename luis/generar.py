@@ -2,9 +2,9 @@
 
 Usa las mismas piezas del kit (`cerebro`), así que la carpeta que sale es
 idéntica a la que dejaría el programa: entrada, notas, enlaces, registro e
-índice. Sirve para tener una demo llena sin gastar un centavo.
+índice. Sirve para ver un cerebro lleno sin tener que llenarlo.
 
-    uv run python luis/generar.py                 crea ./cerebro-de-luis
+    uv run python luis/generar.py                 crea luis/cerebro-de-luis
     uv run python luis/generar.py otra/carpeta
 """
 

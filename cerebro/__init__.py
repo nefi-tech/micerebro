@@ -1,16 +1,22 @@
-"""Tu segundo cerebro en una carpeta.
+"""Tu cerebro en una carpeta.
 
-Cuatro piezas, cada una en su archivo, para que se puedan leer en una tarde:
+Cada pieza está en su archivo, para que se puedan leer en una tarde. Este es
+un buen orden para leerlas:
 
-    almacen.py     dónde viven las notas: una carpeta de tu laptop o un bucket de S3
-    ia.py          quién ordena y responde: Ollama (local), Amazon Bedrock o la API de Claude
-    voz.py         de audio a texto: Whisper local o Amazon Transcribe
     notas.py       cómo se escribe una nota (.md con formato Obsidian)
+    crear.py       las preguntas clave y la estructura de carpetas
     ordenar.py     lo que entra se guarda tal cual y la IA lo parte en notas
-    preguntar.py   un chat que responde solo con tus notas, y dice de cuál salió
+    buscar.py      encontrar notas por palabras, sin IA
+    preguntar.py   responder solo con tus notas, y decir de cuál salió
+    ia.py          hablar con el modelo (Ollama en tu laptop)
+    voz.py         de audio a texto (Whisper en tu laptop)
+    almacen.py     dónde viven las notas (una carpeta)
+    config.py      la configuración (cerebro.json)
+    cli.py         las órdenes de la terminal
+    servidor.py    la página web
 
-Cambiar de «todo en mi laptop» a «todo en AWS» es cambiar la configuración, no
-el código: por eso cada pieza tiene una sola puerta de entrada.
+`ia.py`, `voz.py` y `almacen.py` también saben hablar con servicios de AWS
+(Bedrock, Transcribe, S3). En modo local no se usan.
 """
 
 __version__ = "0.1.0"

@@ -94,6 +94,14 @@ class Nota:
         return "\n".join(lineas)
 
 
+def _sin_comillas(valor: str) -> str:
+    """El título como se escribió: `markdown()` lo guarda entre comillas."""
+    try:
+        return str(json.loads(valor)) if valor.startswith('"') else valor
+    except ValueError:
+        return valor.strip('"')
+
+
 def leer_nota(clave: str, contenido: str) -> Nota:
     """De un .md a una Nota. Entiende las propiedades que escribe `markdown()`
     y no se rompe con notas escritas a mano en Obsidian."""
@@ -107,7 +115,7 @@ def leer_nota(clave: str, contenido: str) -> Nota:
                 datos[nombre.strip()] = valor.strip()
     cuerpo = cuerpo.split("\n## Relacionadas")[0].strip()
     archivo = clave.rsplit("/", 1)[-1].removesuffix(".md")
-    titulo = datos.get("titulo", "").strip('"') or re.sub(r"^\d{4}-\d{2}-\d{2} ", "", archivo)
+    titulo = _sin_comillas(datos.get("titulo", "")) or re.sub(r"^\d{4}-\d{2}-\d{2} ", "", archivo)
     cuerpo = re.sub(r"^# .*\n+", "", cuerpo, count=1)
     try:
         fecha = datetime.fromisoformat(datos.get("fecha", ""))

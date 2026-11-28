@@ -52,7 +52,9 @@ def ampliar(config: Config, pregunta: str) -> list[str]:
     modelo. Si el modelo falla, se busca solo con la pregunta: no es grave."""
     try:
         respuesta = ia.extraer_json(ia.preguntar(config, AMPLIAR, pregunta, json=True))
-    except ia.ErrorDeIA:
+    except ia.ErrorDeIA as error:
+        if "Ollama no está" in str(error) or "Falta bajar" in str(error):
+            raise  # sin modelo no hay respuesta: mejor decirlo ya
         return []
     lista = respuesta.get("palabras", []) if isinstance(respuesta, dict) else respuesta
     return [str(palabra) for palabra in lista][:12] if isinstance(lista, list) else []

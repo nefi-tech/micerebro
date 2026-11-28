@@ -223,6 +223,8 @@ def _manejador(cerebro: Cerebro, propios: set[str]) -> type[BaseHTTPRequestHandl
                 return
             try:
                 datos = json.loads(self._cuerpo() or b"{}")
+                if not isinstance(datos, dict):
+                    raise ValueError("El pedido tiene que ser un objeto JSON.")
                 accion = acciones.get(datos.get("accion", ""))
                 if accion is None:
                     self._json(400, {"error": "No conozco esa acción."})
@@ -233,6 +235,9 @@ def _manejador(cerebro: Cerebro, propios: set[str]) -> type[BaseHTTPRequestHandl
                 self._json(200, resultado)
             except (ErrorDeIA, ErrorDeVoz, ValueError) as error:
                 self._json(422, {"error": str(error)})
+            except Exception as error:  # que un error inesperado no deje a la página esperando
+                print(f"  Error al atender la página: {error!r}")
+                self._json(500, {"error": "Algo falló en el programa. Mira la terminal donde corre la página."})
 
         def do_PUT(self) -> None:
             ruta, _, consulta = self.path.partition("?")

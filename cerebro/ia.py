@@ -66,7 +66,14 @@ def _ollama(config: Config, sistema: str, mensaje: str, json: bool) -> str:
     cabeceras = {}
     if os.environ.get("CEREBRO_IA_TOKEN"):
         cabeceras["Authorization"] = f"Bearer {os.environ['CEREBRO_IA_TOKEN']}"
-    datos = _post(f"{config.ia_url.rstrip('/')}/api/chat", cuerpo, cabeceras)
+    try:
+        datos = _post(f"{config.ia_url.rstrip('/')}/api/chat", cuerpo, cabeceras)
+    except ErrorDeIA as error:
+        if "not found" in str(error):
+            raise ErrorDeIA(f"Falta bajar el modelo. Corre: ollama pull {config.modelo_efectivo}") from error
+        if "No pude hablar" in str(error):
+            raise ErrorDeIA("Ollama no está corriendo. Ábrelo (o corre: ollama ps) y vuelve a intentar.") from error
+        raise
     return str(datos.get("message", {}).get("content", ""))
 
 

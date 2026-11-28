@@ -6,9 +6,13 @@
     preguntar "pregunta"       responde solo con tus notas
     chat                       varias preguntas seguidas
     web                        la página para anotar y preguntar desde el navegador
-    ordenar                    ordena lo que entró mientras la IA estaba apagada
-    subir / bajar              copia el cerebro entre tu carpeta y tu bucket de S3
+    ordenar                    ordena lo que se guardó sin IA
     estado                     qué está configurado y cuántas notas hay
+    indice                     rehace el índice
+    subir / bajar              copia el cerebro entre tu carpeta y un bucket de S3
+
+Cada orden es una función de este archivo. Abajo, en `main`, está la lista que
+une el nombre de la orden con su función.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -34,7 +39,7 @@ from .voz import ErrorDeVoz, transcribir
 
 def _crear(config: Config, opciones: argparse.Namespace) -> None:
     if opciones.respuestas:
-        respuestas = json.loads(Path(opciones.respuestas).read_text(encoding="utf-8"))
+        respuestas = json.loads(_leer_texto(opciones.respuestas))
     else:
         respuestas = creador.entrevistar()
     almacen = abrir(config)
@@ -50,6 +55,21 @@ def _crear(config: Config, opciones: argparse.Namespace) -> None:
     print("Y ábrelo con Obsidian: «Abrir carpeta como bóveda».")
 
 
+def _leer_texto(ruta: str) -> str:
+    """Un archivo de texto. El Bloc de notas de Windows a veces lo guarda con
+    una marca invisible al inicio (BOM) o en una codificación vieja."""
+    try:
+        return Path(ruta).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise ValueError(f"No pude leer {ruta}: guárdalo como UTF-8 (en el Bloc de notas: Guardar como, Codificación UTF-8).") from error
+
+
+def _exige_cerebro(config: Config) -> None:
+    """Sin estructura no hay dónde ordenar: mejor avisar que guardar a ciegas."""
+    if not abrir(config).existe(ESTRUCTURA):
+        raise ValueError("Todavía no hay un cerebro aquí. Primero: uv run cerebro crear")
+
+
 def _mostrar(notas: list, segundos: float) -> None:
     if not notas:
         print("Guardado en la entrada, sin ordenar (la IA está apagada). Para ordenar: uv run cerebro ordenar")
@@ -63,12 +83,16 @@ def _mostrar(notas: list, segundos: float) -> None:
 
 def _anotar(config: Config, opciones: argparse.Namespace) -> None:
     if opciones.archivo:
-        texto = Path(opciones.archivo).read_text(encoding="utf-8")
+        texto = _leer_texto(opciones.archivo)
     else:
-        texto = " ".join(opciones.texto) or sys.stdin.read()
-    if opciones.sin_ia:  # solo guardar: queda en la entrada y se ordena después con `ordenar`
-        config = dataclasses.replace(config, ia="ninguna")
+        texto = " ".join(opciones.texto)
+    if not texto.strip():
+        raise ValueError('No hay nada que anotar. Ejemplo: uv run cerebro anotar "le presté 100 soles a Marco"')
     almacen = abrir(config)
+    if opciones.sin_ia:  # solo guardar: queda entero en la entrada y se ordena después con `ordenar`
+        anotar(dataclasses.replace(config, ia="ninguna"), almacen, texto)
+        _mostrar([], 0)
+        return
     tandas = _tandas(texto)
     if len(tandas) > 1:
         print(f"Es un texto largo: lo ordeno en {len(tandas)} tandas de hasta {POR_TANDA} párrafos.")
@@ -85,7 +109,7 @@ def _tandas(texto: str) -> list[str]:
     """Un texto largo, partido en tandas de pocos párrafos (los separa una
     línea en blanco). Un modelo chico ordena bien seis párrafos y se confunde
     con treinta: mejor varias preguntas cortas que una larga."""
-    parrafos = [parrafo.strip() for parrafo in texto.split("\n\n") if parrafo.strip()]
+    parrafos = [parrafo.strip() for parrafo in re.split(r"\n\s*\n", texto) if parrafo.strip()]
     return ["\n\n".join(parrafos[i : i + POR_TANDA]) for i in range(0, len(parrafos), POR_TANDA)] or [texto]
 
 
@@ -223,7 +247,10 @@ def main(argumentos: list[str] | None = None) -> int:
 
     opciones = analizador.parse_args(argumentos)
     try:
-        opciones.funcion(cargar(), opciones)
+        config = cargar()
+        if opciones.orden not in ("crear", "bajar"):
+            _exige_cerebro(config)
+        opciones.funcion(config, opciones)
     except (ErrorDeIA, ErrorDeVoz, ValueError, FileNotFoundError) as error:
         print(f"\nNo se pudo: {error}", file=sys.stderr)
         return 1

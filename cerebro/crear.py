@@ -73,8 +73,8 @@ como Claude Code, Codex o Cursor dentro de esta carpeta, lo lee solo.
 4. **Toda nota dice de dónde salió**: la propiedad `origen` enlaza a su entrada.
 5. **Al responder, solo las notas.** Cada dato lleva la nota de donde salió y su
    fecha. Si no está en las notas, se dice «no lo tengo en tus notas».
-6. **Lo que la IA redacta con sus palabras va aparte** (un resumen, un plan):
-   en una nota con `tipo: derivado`, que cita las notas que usó.
+6. **Lo que la IA redacta con sus palabras va aparte** (una respuesta, un
+   resumen): nunca dentro de una nota, y siempre citando las notas que usó.
 
 ## Formato de una nota
 
@@ -82,7 +82,7 @@ como Claude Code, Codex o Cursor dentro de esta carpeta, lo lee solo.
 ---
 titulo: "Fecha del examen final"
 fecha: 2026-11-24T18:30
-tipo: nota            (nota, tarea, idea, reunion, referencia, derivado)
+tipo: nota            (nota, tarea, idea, reunion, referencia)
 dominio: "Estudio"
 interes: "Cálculo III"
 parte: "Exámenes"
@@ -113,20 +113,28 @@ El archivo se llama `AAAA-MM-DD Título.md` y vive en `dominio/interés/parte/`.
 
 
 def _dominios(respuestas: dict) -> list[dict]:
+    """Los dominios con su carpeta. Un dominio que ya tenía carpeta la conserva
+    (así sus notas no quedan huérfanas); uno nuevo recibe el siguiente número
+    libre, esté donde esté en la lista."""
+    pedidos = respuestas.get("dominios", [])[:8]
+    for dominio in pedidos:
+        if not isinstance(dominio, dict) or not str(dominio.get("nombre", "")).strip():
+            raise ValueError('Cada dominio necesita un "nombre". Mira ejemplos/respuestas.json.')
+    usados = {int(str(d["carpeta"]).split("-")[0]) for d in pedidos if re.match(r"\d+-", str(d.get("carpeta", "")))}
     dominios = []
-    for posicion, dominio in enumerate(respuestas.get("dominios", [])[:8], 1):
+    for dominio in pedidos:
         nombre = str(dominio["nombre"]).strip()
+        carpeta = str(dominio.get("carpeta", ""))
+        if not re.match(r"\d+-", carpeta):
+            numero = next(n for n in range(10, 90, 10) if n not in usados)
+            usados.add(numero)
+            carpeta = f"{numero}-{nombre_limpio(nombre)}"
         intereses = [
             {"nombre": str(i["nombre"]).strip(), "partes": [str(p).strip() for p in i.get("partes", [])]}
             for i in dominio.get("intereses", [])
         ]
         dominios.append(
-            {
-                "nombre": nombre,
-                "carpeta": f"{posicion * 10}-{nombre_limpio(nombre)}",
-                "para": dominio.get("para") or PARA.get(nombre, ""),
-                "intereses": intereses,
-            }
+            {"nombre": nombre, "carpeta": carpeta, "para": dominio.get("para") or PARA.get(nombre, ""), "intereses": intereses}
         )
     return dominios
 
@@ -201,7 +209,8 @@ def arbol(dominios: list[dict]) -> str:
     """Las carpetas que van a salir, dibujadas una dentro de otra."""
     lineas = []
     for posicion, dominio in enumerate(dominios[:8], 1):
-        lineas.append(f"   {posicion * 10}-{nombre_limpio(str(dominio['nombre']))}/")
+        carpeta = dominio.get("carpeta") or f"{posicion * 10}-{nombre_limpio(str(dominio['nombre']))}"
+        lineas.append(f"   {carpeta}/")
         for interes in dominio.get("intereses", []):
             lineas.append(f"      {nombre_limpio(interes['nombre'])}/")
             lineas += [f"         {nombre_limpio(parte)}/" for parte in interes.get("partes", [])]

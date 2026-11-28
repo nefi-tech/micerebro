@@ -64,7 +64,10 @@ def cargar(carpeta: Path | None = None) -> Config:
     config = Config()
     archivo = (carpeta or Path.cwd()) / ARCHIVO
     if archivo.is_file():
-        datos = json.loads(archivo.read_text(encoding="utf-8"))
+        try:
+            datos = json.loads(archivo.read_text(encoding="utf-8-sig"))
+        except ValueError as error:
+            raise ValueError(f"{ARCHIVO} está mal escrito ({error}). Arréglalo o bórralo y corre crear de nuevo.") from error
         for campo in fields(Config):
             if campo.name in datos:
                 setattr(config, campo.name, datos[campo.name])

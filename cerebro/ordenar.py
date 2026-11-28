@@ -84,11 +84,6 @@ def pedazos(texto: str) -> tuple[list[str], str]:
     return lista, " "
 
 
-def frases(texto: str) -> list[str]:
-    """Solo los pedazos (ver `pedazos`)."""
-    return pedazos(texto)[0]
-
-
 def _entero(valor: object, defecto: int) -> int:
     try:
         return int(valor)  # type: ignore[call-overload]
