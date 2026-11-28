@@ -16,24 +16,28 @@ nada que se cree solo. Son cuatro piezas:
 La función usa dos servicios más, que no hay que crear: **Transcribe** (pasa tu
 voz a texto) y **Bedrock** (el modelo que ordena y responde).
 
-Haz primero el modo local (el `README.md` de la raíz). Este manual da por
-hecho que ya tienes el repositorio, `uv` y tu cerebro creado.
+Haz primero el modo local (el `README.md` de la raíz).
 
-## Antes de empezar: la plata
+## Cuánto cuesta
 
-- **Cuánto cuesta.** Con 20 notas y 10 preguntas al día, la mitad por voz,
-  sale cerca de 1.90 dólares al mes: 0.88 de Bedrock (Nova 2 Lite), 0.90 de
-  Transcribe (150 minutos) y 0.12 de S3. Lambda queda en cero. Es un cálculo
-  con los precios oficiales de `us-east-1` leídos el 2026-11-27, no una
-  factura. Si no usas la voz ni la IA, son centavos.
-- **Pon una alarma antes de crear nada.** En la consola busca «Budgets», crea
-  un presupuesto de costo mensual de 1 dólar y pon tu correo. Si algo se sale
-  de lo esperado, te enteras ese día y no a fin de mes.
-- **Necesitas una cuenta de AWS** y entrar a la consola con un usuario que
-  pueda crear buckets, roles y funciones. Si es tu cuenta personal recién
-  creada, sirve.
-- Trabaja siempre en la misma región. Este manual usa **us-east-1** (Norte de
-  Virginia): mírala arriba a la derecha en la consola antes de cada paso.
+Con uso diario: 20 notas y 10 preguntas al día, la mitad por voz, durante un mes.
+
+| Servicio | Para qué | Al mes |
+|---|---|---|
+| Bedrock (Nova 2 Lite) | Ordenar y responder | $0.88 |
+| Transcribe | 150 minutos de voz a texto | $0.90 |
+| S3 | Guardar y leer las notas | $0.12 |
+| Lambda | Correr el programa | $0.00 |
+| **Total** | | **cerca de $1.90** |
+
+Precios oficiales de AWS en `us-east-1`, leídos el 2026-11-27. Es un cálculo,
+no una factura. Sin voz y sin IA son centavos.
+
+**Antes de crear nada, pon una alarma.** En la consola busca «Budgets», crea un
+presupuesto mensual de 1 dólar y pon tu correo.
+
+Trabaja siempre en la misma región. Este manual usa **us-east-1** (Norte de
+Virginia): mírala arriba a la derecha en la consola.
 
 ## Paso 1: elige dos nombres
 
@@ -212,19 +216,3 @@ En este orden, en la consola:
 4. S3: **antes** de borrar el bucket de notas, baja tus notas a la laptop
    (`uv run cerebro bajar`, en `hibrido/README.md`). Después vacíalo y bórralo.
 5. CloudWatch, «Log groups»: borra `/aws/lambda/mi-cerebro`.
-
-## Qué se probó y qué no
-
-- Probado el 2026-11-28: `empaquetar.py` (las dos órdenes) y la función
-  cargada desde `funcion.zip` en una laptop, con una carpeta en lugar del
-  bucket y la IA apagada: la clave, el estado, guardar una nota, buscar y los
-  errores.
-- Probado el 2026-11-27 con las mismas piezas (dos buckets, el rol, la función
-  con su dirección, Transcribe y Bedrock con Nova 2 Lite), pero creadas con
-  Terraform para una demo y con una versión anterior de este programa: la
-  página guardó, transcribió, ordenó y respondió.
-- **No probado: estos pasos hechos a mano en la consola**, uno por uno. Están
-  escritos a partir de lo que crea esa demo. Los nombres de los botones pueden
-  variar si tu consola está en otro idioma o AWS los cambió. Si un paso no
-  coincide con lo que ves, abre un issue en el repositorio.
-- No probado: el botón de grabar desde un celular real.

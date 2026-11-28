@@ -12,7 +12,11 @@ Sirve para tres cosas:
   la IA apagada, lo que anotas desde el teléfono queda guardado sin ordenar.
   Desde tu laptop lo ordenas con tu modelo local, gratis.
 
-Cuesta centavos al mes: mil notas pesan menos que una foto.
+## Cuánto cuesta
+
+Centavos al mes. Guardar mil notas en S3 cuesta menos de $0.01 y leerlas y
+escribirlas a diario, cerca de $0.12 (precios de `us-east-1` leídos el
+2026-11-27). La IA no cuesta: es la de tu laptop.
 
 Haz primero el modo local (el `README.md` de la raíz).
 
@@ -205,16 +209,3 @@ carpeta y en el bucket.
 3. En IAM, borra el usuario `mi-cerebro-laptop`.
 
 Tu carpeta local queda intacta y sigues en modo local.
-
-## Qué se probó y qué no
-
-- Probado el 2026-11-28 en la laptop, con un bucket simulado: con `almacen` en
-  `hibrido`, `anotar` escribe en la carpeta y en el bucket; si el bucket falla,
-  avisa y la nota queda en la carpeta; un perfil que no existe da un mensaje
-  claro.
-- Probado el 2026-11-28 por el autor contra un bucket real: `bajar`, `estado`
-  y `anotar` escribiendo en el bucket.
-- **No probado contra un bucket real: el valor `hibrido`** (se agregó después
-  de esa prueba), ni `perfil` con un perfil con nombre.
-- Los pasos de la consola (crear el usuario y su clave) no se recorrieron uno
-  por uno. Si un paso no coincide con lo que ves, abre un issue.
