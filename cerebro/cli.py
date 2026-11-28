@@ -1,0 +1,230 @@
+"""La línea de comandos: `uv run cerebro <orden>`.
+
+    crear                      las preguntas clave y la carpeta armada
+    anotar "texto"             guarda y ordena un texto (o --archivo notas.txt)
+    escuchar audio.m4a         transcribe un audio y lo ordena
+    preguntar "pregunta"       responde solo con tus notas
+    chat                       varias preguntas seguidas
+    web                        la página para anotar y preguntar desde el navegador
+    ordenar                    ordena lo que entró mientras la IA estaba apagada
+    subir / bajar              copia el cerebro entre tu carpeta y tu bucket de S3
+    estado                     qué está configurado y cuántas notas hay
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import crear as creador
+from .almacen import S3, Almacen, Carpeta, abrir
+from .buscar import todas
+from .config import ARCHIVO, Config, cargar
+from .ia import ErrorDeIA
+from .notas import ESTRUCTURA, es_nota
+from .ordenar import anotar, ordenar_pendientes, pendientes, rehacer_indice
+from .preguntar import responder
+from .voz import ErrorDeVoz, transcribir
+
+
+def _crear(config: Config, opciones: argparse.Namespace) -> None:
+    if opciones.respuestas:
+        respuestas = json.loads(Path(opciones.respuestas).read_text(encoding="utf-8"))
+    else:
+        respuestas = creador.entrevistar()
+    almacen = abrir(config)
+    datos = creador.crear(almacen, respuestas)
+    if not Path(ARCHIVO).is_file():
+        config.guardar()
+    print(f"\nListo: tu cerebro está en {almacen.describe()}.\n")
+    print(creador.arbol(datos["dominios"]))
+    guardada = f"{config.ruta}/{ESTRUCTURA}" if config.almacen == "carpeta" else ESTRUCTURA
+    print(f"\nTus respuestas quedaron guardadas en {guardada}")
+    print(f"Para cambiar tus carpetas, edita ese archivo y corre: uv run cerebro crear --respuestas {guardada}")
+    print('\nPrueba:  uv run cerebro anotar "lo primero que se te venga a la cabeza"')
+    print("Y ábrelo con Obsidian: «Abrir carpeta como bóveda».")
+
+
+def _mostrar(notas: list, segundos: float) -> None:
+    if not notas:
+        print("Guardado en la entrada, sin ordenar (la IA está apagada). Para ordenar: uv run cerebro ordenar")
+        return
+    print(f"\n{len(notas)} nota(s) en {segundos:.1f} s:")
+    for nota in notas:
+        print(f"  {nota.clave}")
+        if nota.tags:
+            print(f"      tags: {', '.join(nota.tags)}")
+
+
+def _anotar(config: Config, opciones: argparse.Namespace) -> None:
+    if opciones.archivo:
+        texto = Path(opciones.archivo).read_text(encoding="utf-8")
+    else:
+        texto = " ".join(opciones.texto) or sys.stdin.read()
+    if opciones.sin_ia:  # solo guardar: queda en la entrada y se ordena después con `ordenar`
+        config = dataclasses.replace(config, ia="ninguna")
+    almacen = abrir(config)
+    tandas = _tandas(texto)
+    if len(tandas) > 1:
+        print(f"Es un texto largo: lo ordeno en {len(tandas)} tandas de hasta {POR_TANDA} párrafos.")
+    for tanda in tandas:
+        inicio = time.perf_counter()
+        notas = anotar(config, almacen, tanda)
+        _mostrar(notas, time.perf_counter() - inicio)
+
+
+POR_TANDA = 6
+
+
+def _tandas(texto: str) -> list[str]:
+    """Un texto largo, partido en tandas de pocos párrafos (los separa una
+    línea en blanco). Un modelo chico ordena bien seis párrafos y se confunde
+    con treinta: mejor varias preguntas cortas que una larga."""
+    parrafos = [parrafo.strip() for parrafo in texto.split("\n\n") if parrafo.strip()]
+    return ["\n\n".join(parrafos[i : i + POR_TANDA]) for i in range(0, len(parrafos), POR_TANDA)] or [texto]
+
+
+def _escuchar(config: Config, opciones: argparse.Namespace) -> None:
+    inicio = time.perf_counter()
+    texto = transcribir(config, opciones.audio)
+    print(f"Transcrito en {time.perf_counter() - inicio:.1f} s:\n  {texto}")
+    inicio = time.perf_counter()
+    notas = anotar(config, abrir(config), texto, medio="voz")
+    _mostrar(notas, time.perf_counter() - inicio)
+
+
+def _preguntar(config: Config, opciones: argparse.Namespace) -> None:
+    inicio = time.perf_counter()
+    respuesta = responder(config, abrir(config), " ".join(opciones.pregunta))
+    print(f"\n{respuesta.con_fuentes()}\n\n({time.perf_counter() - inicio:.1f} s, con {config.ia}: {config.modelo_efectivo})")
+
+
+def _chat(config: Config, opciones: argparse.Namespace) -> None:
+    almacen = abrir(config)
+    notas = todas(almacen)
+    print(f"{len(notas)} notas en {almacen.describe()}. Pregunta lo que quieras (Enter vacío para salir).")
+    while True:
+        try:
+            pregunta = input("\n> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if not pregunta:
+            break
+        try:
+            print("\n" + responder(config, almacen, pregunta, notas=notas).con_fuentes())
+        except ErrorDeIA as error:
+            print(f"  {error}")
+
+
+def _copiar(origen: Almacen, destino: Almacen) -> int:
+    """Copia lo que falta o cambió. No borra nada en el destino."""
+    en_destino = set(destino.listar())
+    textos = [c for c in origen.listar() if c.endswith((".md", ".json"))]
+
+    def copiar(clave: str) -> int:
+        contenido = origen.leer(clave)
+        if clave in en_destino and destino.leer(clave) == contenido:
+            return 0
+        destino.escribir(clave, contenido)
+        return 1
+
+    with ThreadPoolExecutor(max_workers=16) as hilos:
+        return sum(hilos.map(copiar, textos))
+
+
+def _subir(config: Config, opciones: argparse.Namespace) -> None:
+    copiadas = _copiar(Carpeta(config.ruta), S3(config.bucket, config.region))
+    print(f"{copiadas} archivo(s) subidos de {config.ruta} a s3://{config.bucket}")
+
+
+def _bajar(config: Config, opciones: argparse.Namespace) -> None:
+    copiadas = _copiar(S3(config.bucket, config.region), Carpeta(config.ruta))
+    print(f"{copiadas} archivo(s) bajados de s3://{config.bucket} a {config.ruta}")
+
+
+def _estado(config: Config, opciones: argparse.Namespace) -> None:
+    almacen = abrir(config)
+    notas = [clave for clave in almacen.listar() if es_nota(clave)]
+    print(f"Almacén:  {almacen.describe()}")
+    print(f"IA:       {config.ia} ({config.modelo_efectivo})")
+    print(f"Voz:      {config.voz}")
+    print(f"Notas:    {len(notas)}")
+    print(f"Sin ordenar: {len(pendientes(almacen))}")
+
+
+def _ordenar(config: Config, opciones: argparse.Namespace) -> None:
+    almacen = abrir(config)
+    cuantas = len(pendientes(almacen))
+    if not cuantas:
+        print("No hay entradas pendientes de ordenar.")
+        return
+    print(f"{cuantas} entrada(s) pendientes en {almacen.describe()}.")
+    inicio = time.perf_counter()
+    for clave, notas in ordenar_pendientes(config, almacen):
+        print(f"De: {clave}")
+        for nota in notas:
+            print(f"    {nota.clave}")
+    print(f"Ordenado en {time.perf_counter() - inicio:.1f} s.")
+
+
+def _web(config: Config, opciones: argparse.Namespace) -> None:
+    from .servidor import servir
+
+    servir(config, opciones.puerto, not opciones.sin_abrir, opciones.celular)
+
+
+def _indice(config: Config, opciones: argparse.Namespace) -> None:
+    rehacer_indice(abrir(config))
+    print("Índice rehecho.")
+
+
+def main(argumentos: list[str] | None = None) -> int:
+    for salida in (sys.stdout, sys.stderr):
+        if hasattr(salida, "reconfigure"):
+            salida.reconfigure(encoding="utf-8")
+    analizador = argparse.ArgumentParser(prog="cerebro", description="Tu segundo cerebro en una carpeta.")
+    ordenes = analizador.add_subparsers(dest="orden", required=True)
+
+    orden = ordenes.add_parser("crear", help="las preguntas clave y la carpeta armada")
+    orden.add_argument("--respuestas", help="un JSON con las respuestas, para no escribirlas")
+    orden.set_defaults(funcion=_crear)
+
+    orden = ordenes.add_parser("anotar", help="guarda y ordena un texto")
+    orden.add_argument("texto", nargs="*")
+    orden.add_argument("--archivo", help="un archivo de texto en vez de escribirlo")
+    orden.add_argument("--sin-ia", action="store_true", help="solo guardar; se ordena después con ordenar")
+    orden.set_defaults(funcion=_anotar)
+
+    orden = ordenes.add_parser("escuchar", help="transcribe un audio y lo ordena")
+    orden.add_argument("audio")
+    orden.set_defaults(funcion=_escuchar)
+
+    orden = ordenes.add_parser("preguntar", help="responde solo con tus notas")
+    orden.add_argument("pregunta", nargs="+")
+    orden.set_defaults(funcion=_preguntar)
+
+    ordenes.add_parser("chat", help="varias preguntas seguidas").set_defaults(funcion=_chat)
+    orden = ordenes.add_parser("web", help="la página para anotar y preguntar desde el navegador")
+    orden.add_argument("--puerto", type=int, default=8765)
+    orden.add_argument("--sin-abrir", action="store_true", help="no abrir el navegador")
+    orden.add_argument("--celular", action="store_true", help="abrirla también al celular, con HTTPS y clave")
+    orden.set_defaults(funcion=_web)
+
+    ordenes.add_parser("ordenar", help="ordena lo que entró con la IA apagada").set_defaults(funcion=_ordenar)
+    ordenes.add_parser("subir", help="copia tu carpeta a tu bucket").set_defaults(funcion=_subir)
+    ordenes.add_parser("bajar", help="copia tu bucket a tu carpeta").set_defaults(funcion=_bajar)
+    ordenes.add_parser("estado", help="qué está configurado").set_defaults(funcion=_estado)
+    ordenes.add_parser("indice", help="rehace el índice").set_defaults(funcion=_indice)
+
+    opciones = analizador.parse_args(argumentos)
+    try:
+        opciones.funcion(cargar(), opciones)
+    except (ErrorDeIA, ErrorDeVoz, ValueError, FileNotFoundError) as error:
+        print(f"\nNo se pudo: {error}", file=sys.stderr)
+        return 1
+    return 0

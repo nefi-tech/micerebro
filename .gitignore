@@ -1,0 +1,13 @@
+# Entorno de Python
+.venv/
+__pycache__/
+*.egg-info/
+
+# Lo tuyo no va al repositorio: tu configuración y tus notas
+/cerebro.json
+/mi-cerebro/
+.env
+
+# El cerebro de Luis se arma con: uv run python luis/generar.py
+luis/cerebro-de-luis/
+.obsidian/

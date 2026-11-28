@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mi cerebro</title>
+<style>
+  :root {
+    --papel: #eef1f4; --hoja: #ffffff; --tinta: #14213d; --gris: #5b6577;
+    --raya: #d5dae2; --naranja: #ff9900; --verde: #0b7a75; --rojo: #b3261e;
+    --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--papel); color: var(--tinta);
+    font: 16px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  main { max-width: 620px; margin: 0 auto; padding: 20px 16px 64px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  h1 { font-size: 22px; line-height: 1.2; margin: 0; letter-spacing: -0.02em; white-space: nowrap; }
+  .ruta { font-family: var(--mono); font-size: 12px; color: var(--gris); overflow-wrap: anywhere; }
+  .pestanas { display: grid; grid-template-columns: 1fr 1fr; background: var(--raya); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .pestanas button {
+    border: 0; background: transparent; color: var(--gris); font: inherit; font-weight: 600;
+    padding: 10px; border-radius: 9px; cursor: pointer;
+  }
+  .pestanas button[aria-selected="true"] { background: var(--hoja); color: var(--tinta); box-shadow: 0 1px 2px rgba(20, 33, 61, .15); }
+  section[hidden] { display: none; }
+  textarea, input[type="text"], input[type="password"] {
+    width: 100%; border: 1.5px solid var(--raya); border-radius: 12px; background: var(--hoja);
+    color: var(--tinta); font: inherit; padding: 12px 14px; resize: vertical;
+  }
+  textarea { min-height: 120px; }
+  textarea:focus, input:focus, button:focus-visible { outline: 3px solid rgba(255, 153, 0, .45); outline-offset: 1px; border-color: var(--naranja); }
+  .fila { display: flex; gap: 10px; margin-top: 10px; align-items: stretch; }
+  .boton {
+    flex: 1; border: 0; border-radius: 12px; background: var(--tinta); color: #fff;
+    font: inherit; font-weight: 600; padding: 13px 16px; cursor: pointer;
+  }
+  .boton:disabled { opacity: .45; cursor: default; }
+  .micro {
+    flex: 0 0 52px; width: 52px; height: 52px; border: 0; border-radius: 50%; background: var(--naranja);
+    color: var(--tinta); cursor: pointer; display: grid; place-items: center; padding: 0;
+  }
+  .micro svg { width: 24px; height: 24px; }
+  .micro .parar { display: none; }
+  .micro.grabando .hablar { display: none; }
+  .micro.grabando .parar { display: block; }
+  .micro.grabando { background: var(--rojo); color: #fff; }
+  .micro:disabled { opacity: .45; cursor: default; }
+  .estado { min-height: 24px; margin: 12px 2px; color: var(--gris); font-size: 14px; }
+  .estado.error { color: var(--rojo); }
+  .tarjeta { background: var(--hoja); border-radius: 14px; padding: 14px 16px; margin-top: 10px; border: 1px solid var(--raya); }
+  .tarjeta h2 { font-size: 16px; margin: 4px 0 6px; line-height: 1.3; }
+  .tarjeta p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .carpeta { font-family: var(--mono); font-size: 12px; color: var(--verde); overflow-wrap: anywhere; }
+  .tags { margin-top: 8px; font-family: var(--mono); font-size: 12px; color: var(--gris); }
+  .dicho { border-left: 3px solid var(--naranja); padding-left: 12px; color: var(--gris); font-size: 14px; margin: 4px 2px 0; }
+  .pregunta { font-weight: 600; margin: 18px 2px 0; }
+  .fuentes { margin: 10px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--raya); list-style: none; font-size: 13px; }
+  .fuentes li { margin-top: 6px; }
+  .fuentes b { font-family: var(--mono); color: var(--verde); }
+  .pie { margin-top: 28px; font-size: 12px; color: var(--gris); overflow-wrap: anywhere; }
+  .entrada { background: var(--hoja); border-radius: 14px; padding: 18px 16px; border: 1px solid var(--raya); }
+  .entrada label { display: block; font-weight: 600; margin-bottom: 8px; }
+  .conojo { position: relative; }
+  .conojo input { padding-right: 52px; font-family: var(--mono); letter-spacing: .06em; }
+  .ojo { position: absolute; top: 0; right: 0; width: 48px; height: 100%; border: 0; background: none; color: var(--gris); cursor: pointer; display: grid; place-items: center; padding: 0; border-radius: 12px; }
+  .ojo svg { width: 22px; height: 22px; }
+  .ojo .tapar { display: none; }
+  .ojo[aria-pressed="true"] .ver { display: none; }
+  .ojo[aria-pressed="true"] .tapar { display: block; }
+  .interruptor { display: flex; align-items: center; gap: 10px; margin: 0 2px 14px; font-weight: 600; cursor: pointer; }
+  .interruptor input { appearance: none; -webkit-appearance: none; width: 46px; height: 26px; border-radius: 13px; background: var(--raya); position: relative; margin: 0; cursor: pointer; flex: 0 0 auto; }
+  .interruptor input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(20, 33, 61, .3); transition: left .15s; }
+  .interruptor input:checked { background: var(--verde); }
+  .interruptor input:checked::after { left: 23px; }
+  .interruptor small { font-weight: 400; color: var(--gris); font-size: 12px; }
+  .enlace { background: none; border: 0; padding: 0; color: var(--gris); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+  @media (prefers-reduced-motion: no-preference) {
+    .micro.grabando { animation: pulso 1.2s ease-in-out infinite; }
+    @keyframes pulso { 50% { box-shadow: 0 0 0 8px rgba(179, 38, 30, .18); } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Mi cerebro</h1>
+    <span class="ruta" id="donde"></span>
+  </header>
+
+  <div id="puerta" class="entrada" hidden>
+    <label for="clave">Clave de este cerebro</label>
+    <div class="conojo">
+      <input id="clave" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <button class="ojo" id="ojo" type="button" aria-label="Mostrar la clave" title="Mostrar la clave" aria-pressed="false">
+        <svg class="ver" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="tapar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/></svg>
+      </button>
+    </div>
+    <div class="fila"><button class="boton" id="entrar">Entrar</button></div>
+    <div class="estado" id="estadoPuerta"></div>
+  </div>
+
+  <div id="app" hidden>
+    <label class="interruptor" id="cajaIa" hidden>
+      <input type="checkbox" id="conIa" role="switch">
+      <span>Usar IA</span>
+      <small id="cualIa"></small>
+    </label>
+    <div class="pestanas" role="tablist">
+      <button role="tab" id="tabAnotar" aria-selected="true">Anotar</button>
+      <button role="tab" id="tabPreguntar" aria-selected="false">Preguntar</button>
+    </div>
+
+    <section id="anotar">
+      <textarea id="texto" placeholder="Suelta lo que tengas en la cabeza. Si son varias cosas, salen varias notas."></textarea>
+      <div class="fila">
+        <button class="micro" id="micro" aria-label="Grabar voz" title="Grabar voz">
+          <svg class="hablar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+          <svg class="parar" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+        </button>
+        <button class="boton" id="guardar">Guardar nota</button>
+      </div>
+      <div class="estado" id="estadoAnotar" aria-live="polite"></div>
+      <div id="resultado"></div>
+    </section>
+
+    <section id="preguntar" hidden>
+      <input id="pregunta" type="text" placeholder="¿Cuándo entrego el capítulo dos?" enterkeyhint="send">
+      <div class="fila"><button class="boton" id="enviar">Preguntar a mis notas</button></div>
+      <div class="estado" id="estadoPreguntar" aria-live="polite"></div>
+      <div id="respuestas"></div>
+    </section>
+
+    <p class="pie"><span id="pie"></span> <button class="enlace" id="salir">Cambiar clave</button></p>
+  </div>
+</main>
+
+<script>
+(() => {
+  // A dónde le habla la página. En tu laptop es el programa que la entrega
+  // (`uv run cerebro web`). Si la subes a otro lado, aquí va esa dirección.
+  const API = "/api";
+  const $ = (id) => document.getElementById(id);
+  let clave = localStorage.getItem("cerebro-clave") || "";
+  // El QR del celular trae la clave al final de la dirección (#clave=...): se toma y se quita de la vista.
+  if (location.hash.startsWith("#clave=")) {
+    clave = decodeURIComponent(location.hash.slice(7));
+    history.replaceState(null, "", location.pathname);
+  }
+  let hayIa = false;
+  const conIa = () => hayIa && $("conIa").checked;
+
+  function pintarIa() {
+    $("cualIa").textContent = conIa()
+      ? "Ordena y responde un modelo."
+      : "Apagada: lo que entra se guarda tal cual y se ordena después.";
+    $("enviar").textContent = conIa() ? "Preguntar a mis notas" : "Buscar en mis notas";
+  }
+
+  async function llamar(cuerpo) {
+    let respuesta;
+    try {
+      respuesta = await fetch(API, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-clave": clave },
+        body: JSON.stringify(cuerpo),
+      });
+    } catch (error) {
+      throw new Error("La página no pudo hablar con el programa. ¿Sigue corriendo «uv run cerebro web»?");
+    }
+    const datos = await respuesta.json().catch(() => ({ error: "El programa no respondió bien." }));
+    if (!respuesta.ok) {
+      const error = new Error(datos.error || datos.Message || "Algo falló (" + respuesta.status + ").");
+      error.codigo = respuesta.status;
+      throw error;
+    }
+    return datos;
+  }
+
+  function nodo(etiqueta, clase, texto) {
+    const elemento = document.createElement(etiqueta);
+    if (clase) elemento.className = clase;
+    if (texto !== undefined) elemento.textContent = texto;
+    return elemento;
+  }
+
+  function decir(id, texto, esError) {
+    $(id).textContent = texto;
+    $(id).classList.toggle("error", Boolean(esError));
+  }
+
+  function espera(id, texto) {
+    const inicio = Date.now();
+    decir(id, texto);
+    const reloj = setInterval(() => {
+      const segundos = Math.round((Date.now() - inicio) / 1000);
+      decir(id, texto + " " + segundos + " s" + (segundos > 25 ? " (el modelo estaba dormido, está despertando)" : ""));
+    }, 1000);
+    return () => clearInterval(reloj);
+  }
+
+  function tarjetaNota(nota) {
+    const tarjeta = nodo("article", "tarjeta");
+    tarjeta.append(nodo("div", "carpeta", nota.carpeta.split("/").join(" › ")));
+    tarjeta.append(nodo("h2", "", nota.titulo));
+    tarjeta.append(nodo("p", "", nota.texto));
+    if (nota.tags && nota.tags.length) tarjeta.append(nodo("div", "tags", nota.tags.map((t) => "#" + t).join(" ")));
+    return tarjeta;
+  }
+
+  function mostrarNotas(datos) {
+    const caja = $("resultado");
+    caja.replaceChildren();
+    if (datos.transcripcion) caja.append(nodo("p", "dicho", "Dijiste: " + datos.transcripcion));
+    datos.notas.forEach((nota) => caja.append(tarjetaNota(nota)));
+    if (!datos.ordenado) {
+      decir("estadoAnotar", "Guardado en la entrada en " + datos.segundos + " s. Queda sin ordenar hasta que lo ordenes con IA.");
+      return;
+    }
+    const cuantas = datos.notas.length === 1 ? "1 nota guardada" : datos.notas.length + " notas guardadas";
+    decir("estadoAnotar", cuantas + " en " + datos.segundos + " s.");
+  }
+
+  function ocupado(si) {
+    ["guardar", "micro", "enviar"].forEach((id) => { $(id).disabled = si; });
+  }
+
+  async function guardar() {
+    const texto = $("texto").value.trim();
+    if (!texto) { decir("estadoAnotar", "Escribe algo primero.", true); return; }
+    ocupado(true);
+    const parar = espera("estadoAnotar", conIa() ? "Guardando y ordenando…" : "Guardando…");
+    try {
+      const datos = await llamar({ accion: "nota", texto, con_ia: conIa() });
+      parar();
+      $("texto").value = "";
+      mostrarNotas(datos);
+      entrar();  // para que el pie cuente las notas nuevas
+    } catch (error) { parar(); fallo("estadoAnotar", error); }
+    ocupado(false);
+  }
+
+  let grabadora = null;
+  let trozos = [];
+
+  async function alternarVoz() {
+    if (grabadora) { grabadora.stop(); return; }
+    if (!navigator.mediaDevices || !window.MediaRecorder) {
+      decir("estadoAnotar", "Este navegador no deja grabar aquí. Escribe la nota.", true);
+      return;
+    }
+    let flujo;
+    try {
+      flujo = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      decir("estadoAnotar", "Sin permiso de micrófono. Actívalo en el candado de la barra de direcciones.", true);
+      return;
+    }
+    const tipo = ["audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+    grabadora = new MediaRecorder(flujo, tipo ? { mimeType: tipo } : undefined);
+    trozos = [];
+    grabadora.ondataavailable = (evento) => { if (evento.data.size) trozos.push(evento.data); };
+    grabadora.onstop = () => {
+      flujo.getTracks().forEach((pista) => pista.stop());
+      const audio = new Blob(trozos, { type: (grabadora.mimeType || "audio/webm").split(";")[0] });
+      grabadora = null;
+      $("micro").classList.remove("grabando");
+      $("micro").setAttribute("aria-label", "Grabar voz");
+      $("micro").title = "Grabar voz";
+      $("texto").disabled = false;
+      enviarAudio(audio);
+    };
+    grabadora.start();
+    $("micro").classList.add("grabando");
+    $("micro").setAttribute("aria-label", "Detener la grabación");
+    $("micro").title = "Detener la grabación";
+    $("texto").disabled = true;
+    decir("estadoAnotar", "Grabando. Habla y vuelve a pulsar el botón para terminar.");
+  }
+
+  async function enviarAudio(audio) {
+    ocupado(true);
+    const parar = espera("estadoAnotar", conIa() ? "Transcribiendo y ordenando…" : "Transcribiendo…");
+    try {
+      const subida = await llamar({ accion: "subida", tipo: audio.type });
+      const puesto = await fetch(subida.enlace, { method: "PUT", headers: { "content-type": subida.tipo }, body: audio });
+      if (!puesto.ok) throw new Error("No se pudo guardar el audio (" + puesto.status + ").");
+      const datos = await llamar({ accion: "audio", clave: subida.clave, con_ia: conIa() });
+      parar();
+      mostrarNotas(datos);
+      entrar();  // para que el pie cuente las notas nuevas
+    } catch (error) { parar(); fallo("estadoAnotar", error); }
+    ocupado(false);
+  }
+
+  async function preguntar() {
+    const pregunta = $("pregunta").value.trim();
+    if (!pregunta) return;
+    ocupado(true);
+    const parar = espera("estadoPreguntar", "Buscando en tus notas…");
+    try {
+      const datos = await llamar({ accion: "preguntar", pregunta, con_ia: conIa() });
+      parar();
+      decir("estadoPreguntar", "Respondido en " + datos.segundos + " s.");
+      const tarjeta = nodo("article", "tarjeta");
+      tarjeta.append(nodo("p", "", datos.respuesta));
+      if (datos.apoyo && datos.apoyo.length) tarjeta.append(nodo("div", "tags", "También busqué: " + datos.apoyo.join(", ")));
+      if (datos.fuentes.length) {
+        const lista = nodo("ul", "fuentes");
+        datos.fuentes.forEach((fuente) => {
+          const item = nodo("li");
+          item.append(nodo("b", "", "[" + fuente.numero + "] "), fuente.fecha + ", " + fuente.titulo);
+          item.append(nodo("div", "carpeta", fuente.carpeta.split("/").join(" › ")));
+          lista.append(item);
+        });
+        tarjeta.append(lista);
+      }
+      $("respuestas").prepend(tarjeta);
+      $("respuestas").prepend(nodo("p", "pregunta", pregunta));
+      $("pregunta").value = "";
+    } catch (error) { parar(); fallo("estadoPreguntar", error); }
+    ocupado(false);
+  }
+
+  function fallo(id, error) {
+    if (error.codigo === 401) { salir("La clave no es correcta."); return; }
+    decir(id, error.message, true);
+  }
+
+  function pestana(cual) {
+    const anotar = cual === "anotar";
+    $("anotar").hidden = !anotar;
+    $("preguntar").hidden = anotar;
+    $("tabAnotar").setAttribute("aria-selected", String(anotar));
+    $("tabPreguntar").setAttribute("aria-selected", String(!anotar));
+  }
+
+  function salir(mensaje) {
+    localStorage.removeItem("cerebro-clave");
+    clave = "";
+    $("app").hidden = true;
+    $("puerta").hidden = false;
+    decir("estadoPuerta", mensaje || "", Boolean(mensaje));
+  }
+
+  async function entrar() {
+    try {
+      const estado = await llamar({ accion: "estado" });
+      localStorage.setItem("cerebro-clave", clave);
+      $("puerta").hidden = true;
+      $("app").hidden = false;
+      const corto = estado.almacen.replace("el bucket ", "").split(/[\\/]/).pop();
+      $("donde").textContent = corto;
+      $("donde").title = estado.almacen;
+      $("salir").hidden = !clave;
+      hayIa = estado.hay_ia;
+      $("cajaIa").hidden = !hayIa;
+      $("conIa").checked = hayIa && localStorage.getItem("cerebro-ia") !== "no";
+      pintarIa();
+      const sinOrdenar = estado.pendientes ? " " + estado.pendientes + " entradas sin ordenar." : "";
+      $("pie").textContent = estado.notas + " notas en " + corto + "." + sinOrdenar + (hayIa ? " Modelo: " + estado.ia + "." : " Sin IA.");
+    } catch (error) {
+      salir(error.codigo === 401 ? (clave ? "La clave no es correcta." : "") : error.message);
+    }
+  }
+
+  // La clave son letras y números en minúscula: se le quitan espacios y mayúsculas que meta el teclado del celular.
+  $("entrar").addEventListener("click", () => { clave = $("clave").value.replace(/\s/g, "").toLowerCase(); entrar(); });
+  $("ojo").addEventListener("click", () => {
+    const visible = $("clave").type === "password";
+    $("clave").type = visible ? "text" : "password";
+    $("ojo").setAttribute("aria-pressed", String(visible));
+    $("ojo").setAttribute("aria-label", visible ? "Ocultar la clave" : "Mostrar la clave");
+    $("ojo").title = visible ? "Ocultar la clave" : "Mostrar la clave";
+  });
+  $("clave").addEventListener("keydown", (evento) => { if (evento.key === "Enter") $("entrar").click(); });
+  $("guardar").addEventListener("click", guardar);
+  $("micro").addEventListener("click", alternarVoz);
+  $("enviar").addEventListener("click", preguntar);
+  $("pregunta").addEventListener("keydown", (evento) => { if (evento.key === "Enter") preguntar(); });
+  $("tabAnotar").addEventListener("click", () => pestana("anotar"));
+  $("tabPreguntar").addEventListener("click", () => pestana("preguntar"));
+  $("salir").addEventListener("click", () => salir());
+  $("conIa").addEventListener("change", () => { localStorage.setItem("cerebro-ia", $("conIa").checked ? "si" : "no"); pintarIa(); });
+
+  entrar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+{
+  "persona": {
+    "nombre": "Tu nombre",
+    "perfil": "estudio",
+    "sobre": "Qué estudias o en qué trabajas, y qué te quita el sueño. Una o dos líneas."
+  },
+  "dominios": [
+    {
+      "nombre": "Estudio",
+      "intereses": [
+        { "nombre": "Cálculo III", "partes": ["Clases", "Exámenes"] },
+        { "nombre": "Tesis", "partes": [] }
+      ]
+    },
+    {
+      "nombre": "Proyectos",
+      "intereses": [
+        { "nombre": "Mi primer proyecto", "partes": ["Ideas", "Pendientes"] }
+      ]
+    },
+    { "nombre": "Finanzas", "intereses": [ { "nombre": "Gastos del mes", "partes": [] } ] },
+    { "nombre": "Personal", "intereses": [] }
+  ]
+}
