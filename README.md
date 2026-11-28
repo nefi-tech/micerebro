@@ -573,6 +573,13 @@ la sección «Relacionadas», el de `origen` hacia su entrada, y los del índice
 que enlaza a todas. Con dos o tres notas el grafo se ve casi vacío: para verlo
 lleno, abre el cerebro de Luis (más abajo).
 
+**Los colores.** Al crear tu cerebro, el programa deja en
+`mi-cerebro/.obsidian/graph.json` un color por dominio: las notas de Estudio de
+un color, las de Finanzas de otro. Si ya tenías ese archivo no lo toca. Para
+cambiarlos, en el grafo abre el engranaje y entra a «Grupos»: cada grupo es una
+búsqueda como `path:"10-Estudio"` con su color. Si en tu versión de
+Obsidian no aparecen, créalos ahí mismo a mano.
+
 «Conectar Obsidian Sync» es otra cosa: el servicio de pago de Obsidian para
 sincronizar entre equipos. No hace falta para nada de este manual.
 

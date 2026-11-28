@@ -22,7 +22,7 @@ import re
 from datetime import date
 
 from .almacen import Almacen
-from .notas import BANDEJA, ENTRADA, ESTRUCTURA, INDICE, REGISTRO, carpetas, nombre_limpio
+from .notas import BANDEJA, ENTRADA, ESTRUCTURA, INDICE, REGISTRO, SISTEMA, carpetas, nombre_limpio
 
 SUGERIDOS = {
     "estudio": ["Estudio", "Proyectos", "Comunidades", "Carrera", "Finanzas", "Salud", "Personal", "Ideas"],
@@ -168,7 +168,41 @@ def crear(almacen: Almacen, respuestas: dict) -> dict:
     if raiz is not None:  # en una carpeta de verdad, las carpetas vacías se ven
         for carpeta in [ENTRADA, BANDEJA, *carpetas(datos)]:
             (raiz / carpeta).mkdir(parents=True, exist_ok=True)
+        _colores_del_grafo(raiz, datos["dominios"])
     return datos
+
+
+# Un color por dominio para el grafo de Obsidian, como números: 0xFF9900 es naranja.
+COLORES = [0xFF9900, 0x42B4FF, 0x00E582, 0xFF57E9, 0xAD5CFF, 0xFFD23F, 0xFF6B6B, 0x4ECDC4]
+GRIS = 0x8A94A3
+
+
+def _colores_del_grafo(raiz, dominios: list[dict]) -> None:
+    """Deja en `.obsidian/graph.json` un color por dominio, para que al abrir el
+    grafo cada tema se distinga de un vistazo. Si ya tienes ese archivo, no lo
+    toca: ahí mandan los ajustes que hiciste en Obsidian."""
+    archivo = raiz / ".obsidian" / "graph.json"
+    if archivo.exists():
+        return
+    grupos = [
+        {"query": f'path:"{dominio["carpeta"]}"', "color": {"a": 1, "rgb": COLORES[i % len(COLORES)]}}
+        for i, dominio in enumerate(dominios)
+    ]
+    for carpeta in (ENTRADA, BANDEJA, SISTEMA):
+        grupos.append({"query": f'path:"{carpeta}"', "color": {"a": 1, "rgb": GRIS}})
+    ajustes = {
+        "colorGroups": grupos,
+        "collapse-color-groups": False,
+        "showOrphans": True,
+        "nodeSizeMultiplier": 1.3,
+        "lineSizeMultiplier": 0.8,
+        "centerStrength": 0.5,
+        "repelStrength": 12,
+        "linkStrength": 1,
+        "linkDistance": 160,
+    }
+    archivo.parent.mkdir(exist_ok=True)
+    archivo.write_text(json.dumps(ajustes, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def _intereses(texto: str) -> list[dict]:
