@@ -162,12 +162,12 @@ def _copiar(origen: Almacen, destino: Almacen) -> int:
 
 
 def _subir(config: Config, opciones: argparse.Namespace) -> None:
-    copiadas = _copiar(Carpeta(config.ruta), S3(config.bucket, config.region))
+    copiadas = _copiar(Carpeta(config.ruta), S3(config))
     print(f"{copiadas} archivo(s) subidos de {config.ruta} a s3://{config.bucket}")
 
 
 def _bajar(config: Config, opciones: argparse.Namespace) -> None:
-    copiadas = _copiar(S3(config.bucket, config.region), Carpeta(config.ruta))
+    copiadas = _copiar(S3(config), Carpeta(config.ruta))
     print(f"{copiadas} archivo(s) bajados de s3://{config.bucket} a {config.ruta}")
 
 

@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from .almacen import cliente_aws
 from .config import Config
 
 SEGUNDOS = 600  # un modelo que estaba apagado puede tardar en despertar
@@ -78,9 +79,7 @@ def _ollama(config: Config, sistema: str, mensaje: str, json: bool) -> str:
 
 
 def _bedrock(config: Config, sistema: str, mensaje: str, json: bool) -> str:
-    import boto3
-
-    cliente = boto3.client("bedrock-runtime", region_name=config.region)
+    cliente = cliente_aws(config, "bedrock-runtime")
     try:
         respuesta = cliente.converse(
             modelId=config.modelo_efectivo,

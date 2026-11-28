@@ -4,10 +4,11 @@ Lo que no es secreto va en el archivo (qué almacén, qué modelo). Lo secreto
 (claves) va solo en variables de entorno y nunca se escribe en el archivo.
 
     {
-      "almacen": "carpeta",          "carpeta" o "s3"
+      "almacen": "carpeta",          "carpeta", "s3" o "hibrido" (carpeta y bucket a la vez)
       "ruta": "mi-cerebro",          la carpeta, si el almacén es una carpeta
       "bucket": "",                  el bucket, si el almacén es S3
       "region": "us-east-1",
+      "perfil": "",                  tu perfil de AWS; vacío usa el de por defecto
       "ia": "ollama",                "ollama", "bedrock", "claude" o "ninguna" (solo guardar)
       "modelo": "qwen3.5:4b-q4_K_M",
       "ia_url": "http://127.0.0.1:11434",
@@ -16,7 +17,7 @@ Lo que no es secreto va en el archivo (qué almacén, qué modelo). Lo secreto
     }
 
 Variables de entorno (todas opcionales): CEREBRO_ALMACEN, CEREBRO_RUTA,
-CEREBRO_BUCKET, CEREBRO_REGION, CEREBRO_IA, CEREBRO_MODELO, CEREBRO_IA_URL,
+CEREBRO_BUCKET, CEREBRO_REGION, CEREBRO_PERFIL, CEREBRO_IA, CEREBRO_MODELO, CEREBRO_IA_URL,
 CEREBRO_VOZ, CEREBRO_IDIOMA, y los secretos CEREBRO_IA_TOKEN (un servicio
 propio compatible con Ollama) y ANTHROPIC_API_KEY (la API de Claude).
 """
@@ -43,6 +44,7 @@ class Config:
     ruta: str = "mi-cerebro"
     bucket: str = ""
     region: str = "us-east-1"
+    perfil: str = ""
     ia: str = "ollama"
     modelo: str = ""
     ia_url: str = "http://127.0.0.1:11434"

@@ -16,6 +16,7 @@ import time
 import uuid
 from pathlib import Path
 
+from .almacen import cliente_aws
 from .config import Config
 from .notas import ENTRADA
 
@@ -61,12 +62,11 @@ def _muestras(ruta: Path):
 
 def transcribir_en_s3(config: Config, bucket: str, clave: str, espera: int = 300) -> str:
     """Transcribe con Amazon Transcribe un audio que ya está en el bucket."""
-    import boto3
 
     formato = FORMATOS.get(Path(clave).suffix.lower())
     if not formato:
         raise ErrorDeVoz(f"Transcribe no acepta este formato: {Path(clave).suffix}")
-    transcribe = boto3.client("transcribe", region_name=config.region)
+    transcribe = cliente_aws(config, "transcribe")
     trabajo = f"cerebro-{uuid.uuid4().hex[:16]}"
     salida = f"{ENTRADA}/transcripciones/{trabajo}.json"
     transcribe.start_transcription_job(
@@ -81,7 +81,7 @@ def transcribir_en_s3(config: Config, bucket: str, clave: str, espera: int = 300
     while time.monotonic() < limite:
         estado = transcribe.get_transcription_job(TranscriptionJobName=trabajo)["TranscriptionJob"]
         if estado["TranscriptionJobStatus"] == "COMPLETED":
-            objeto = boto3.client("s3", region_name=config.region).get_object(Bucket=bucket, Key=salida)
+            objeto = cliente_aws(config, "s3").get_object(Bucket=bucket, Key=salida)
             datos = json.loads(objeto["Body"].read())
             return str(datos["results"]["transcripts"][0]["transcript"]).strip()
         if estado["TranscriptionJobStatus"] == "FAILED":
@@ -91,12 +91,11 @@ def transcribir_en_s3(config: Config, bucket: str, clave: str, espera: int = 300
 
 
 def _transcribe(config: Config, ruta: Path) -> str:
-    import boto3
 
     if not config.bucket:
         raise ErrorDeVoz("Amazon Transcribe lee el audio desde S3: falta `bucket` en la configuración.")
     clave = f"{ENTRADA}/audio/{time.strftime('%Y-%m-%d %H%M%S')}{ruta.suffix.lower()}"
-    boto3.client("s3", region_name=config.region).upload_file(str(ruta), config.bucket, clave)
+    cliente_aws(config, "s3").upload_file(str(ruta), config.bucket, clave)
     return transcribir_en_s3(config, config.bucket, clave)
 
 

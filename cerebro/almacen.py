@@ -1,6 +1,6 @@
-"""Dónde viven las notas: una carpeta de tu laptop o un bucket de S3.
+"""Dónde viven las notas: una carpeta de tu laptop, un bucket de S3 o los dos.
 
-Las dos clases tienen las mismas funciones. El resto del programa no sabe cuál
+Las tres clases tienen las mismas funciones. El resto del programa no sabe cuál
 está usando: por eso pasar a la nube es una línea de configuración.
 
     leer(clave) -> texto          escribir(clave, texto)
@@ -9,14 +9,16 @@ está usando: por eso pasar a la nube es una línea de configuración.
 Una «clave» es la ruta de un archivo dentro del cerebro, con barras normales:
 `10-Estudio/Cálculo III/Exámenes/2026-11-24 Fecha del final.md`.
 
-En modo local solo se usa `Carpeta`. `S3` es para guardar las notas en la nube
-y necesita la librería boto3 (`uv sync --extra nube`).
+En modo local solo se usa `Carpeta`. `S3` guarda las notas en la nube y
+`Espejo` (el modo híbrido) escribe en la carpeta y en el bucket a la vez. Los
+dos necesitan la librería boto3 (`uv sync --extra nube`).
 """
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from .config import Config
 
@@ -69,23 +71,36 @@ class Carpeta:
         return f"la carpeta {self.raiz}"
 
 
-class S3:
-    """Un bucket de Amazon S3: disponible a toda hora y desde cualquier equipo.
+def cliente_aws(config: Config, servicio: str) -> Any:
+    """Un cliente de AWS (S3, Bedrock, Transcribe) con tus credenciales.
 
-    Las credenciales no van aquí: son las de tu perfil de AWS (`aws configure`)
-    o, dentro de una función Lambda, las de su rol.
+    Las credenciales no van en el proyecto: son las que guardó `aws configure`
+    en tu carpeta de usuario. Si tienes varias, `perfil` dice cuál usar; vacío
+    es la de por defecto. Dentro de una función Lambda no hay perfil: se usa
+    el rol de la función.
     """
+    try:
+        import boto3
+        from botocore.exceptions import ProfileNotFound
+    except ImportError as error:
+        raise ValueError("Para usar AWS falta una librería. Corre: uv sync --extra nube") from error
+    try:
+        sesion = boto3.Session(profile_name=config.perfil or None, region_name=config.region)
+    except ProfileNotFound as error:
+        raise ValueError(
+            f"No encuentro el perfil de AWS «{config.perfil}». Míralos con: aws configure list-profiles"
+        ) from error
+    return sesion.client(servicio)
 
-    def __init__(self, bucket: str, region: str) -> None:
-        try:
-            import boto3
-        except ImportError as error:
-            raise ValueError("Para usar S3 falta una librería. Corre: uv sync --extra nube") from error
 
-        if not bucket:
+class S3:
+    """Un bucket de Amazon S3: disponible a toda hora y desde cualquier equipo."""
+
+    def __init__(self, config: Config) -> None:
+        if not config.bucket:
             raise ValueError("Falta el nombre del bucket (CEREBRO_BUCKET o `bucket` en cerebro.json).")
-        self.bucket = bucket
-        self.cliente = boto3.client("s3", region_name=region)
+        self.bucket = config.bucket
+        self.cliente = cliente_aws(config, "s3")
 
     def leer(self, clave: str) -> str:
         objeto = self.cliente.get_object(Bucket=self.bucket, Key=clave)
@@ -119,7 +134,56 @@ class S3:
         return f"el bucket s3://{self.bucket}"
 
 
+class Espejo:
+    """El modo híbrido: todo se escribe en tu carpeta y también en tu bucket.
+
+    Se lee siempre de la carpeta, que es rápida y es la que abre Obsidian. Si
+    el bucket no responde (sin internet, credenciales vencidas), la nota queda
+    igual en la carpeta y se avisa una vez: después se empareja con `subir`.
+    """
+
+    def __init__(self, config: Config) -> None:
+        self.carpeta = Carpeta(config.ruta)
+        self.nube = S3(config)
+        self.raiz = self.carpeta.raiz
+        self.avisado = False
+
+    def _copiar(self, accion, clave: str) -> None:
+        try:
+            accion()
+        except Exception as error:  # la nota ya está en la carpeta: no se pierde nada
+            if not self.avisado:
+                print(
+                    f"Aviso: no pude copiar al bucket ({type(error).__name__}). Quedó en tu carpeta. "
+                    "Cuando se arregle, corre: uv run cerebro subir",
+                    file=sys.stderr,
+                )
+                self.avisado = True
+
+    def leer(self, clave: str) -> str:
+        return self.carpeta.leer(clave)
+
+    def escribir(self, clave: str, texto: str) -> None:
+        self.carpeta.escribir(clave, texto)
+        self._copiar(lambda: self.nube.escribir(clave, texto), clave)
+
+    def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None:
+        self.carpeta.escribir_bytes(clave, datos, tipo)
+        self._copiar(lambda: self.nube.escribir_bytes(clave, datos, tipo), clave)
+
+    def listar(self, prefijo: str = "") -> list[str]:
+        return self.carpeta.listar(prefijo)
+
+    def existe(self, clave: str) -> bool:
+        return self.carpeta.existe(clave)
+
+    def describe(self) -> str:
+        return f"{self.carpeta.describe()} y {self.nube.describe()}"
+
+
 def abrir(config: Config) -> Almacen:
     if config.almacen == "s3":
-        return S3(config.bucket, config.region)
+        return S3(config)
+    if config.almacen == "hibrido":
+        return Espejo(config)
     return Carpeta(config.ruta)
