@@ -74,8 +74,8 @@ class Cerebro:
 
     def __init__(self, config: Config, clave: str = "") -> None:
         self.clave = clave  # vacía en tu laptop; con valor cuando se abre al celular
-        if config.almacen != "carpeta":
-            raise ValueError('La página local trabaja con una carpeta: pon "almacen": "carpeta" en cerebro.json.')
+        if config.almacen not in ("carpeta", "hibrido"):
+            raise ValueError('La página de tu laptop necesita tu carpeta: pon "almacen": "carpeta" o "hibrido" en cerebro.json.')
         self.con_ia = config
         self.sin_ia = dataclasses.replace(config, ia="ninguna")
         self.hay_ia = config.ia != "ninguna"
