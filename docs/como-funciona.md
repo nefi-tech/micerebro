@@ -129,8 +129,10 @@ de tus frases, no de la respuesta de la IA. Las frases de una misma nota se
 unen con un espacio (o con una línea en blanco, si venían en párrafos), así que
 los saltos de línea pueden cambiar; la copia exacta de lo que escribiste es la
 de `00-Entrada/`. Por eso no puede inventar ni
-«mejorar» nada. Si la IA falla o responde mal, el texto entero va a
-`05-Bandeja/`: nunca se pierde.
+«mejorar» nada. Si la IA no responde (Ollama apagado, por ejemplo), no se
+escribe ninguna nota: tu texto queda en `00-Entrada/`, pendiente, y
+`uv run cerebro ordenar` lo retoma. Lo que la IA no supo ubicar va a
+`05-Bandeja/`.
 
 ```markdown
 ---
@@ -173,12 +175,12 @@ Dónde está cada cosa en el código, por si quieres leerlo o cambiarlo:
 
 El modelo de la laptop es chico y a veces elige una carpeta discutible: en una
 prueba mandó el préstamo a `Finanzas/Gastos del mes` y en otra a `Personal`. Si
-no te gusta dónde cayó una nota, muévela a mano. Lo que el modelo no puede hacer
+no te gusta dónde cayó una nota, muévela desde Obsidian, que corrige los enlaces. Lo que el modelo no puede hacer
 es cambiar tus palabras.
 
-**Si todo cae entero en `05-Bandeja/`**, casi seguro Ollama está apagado (qué es
+**Si dice que la IA no respondió**, casi seguro Ollama está apagado (qué es
 Ollama está más arriba). Ábrelo, o corre `ollama ps` en la terminal, que lo
-despierta, y vuelve a anotar.
+despierta, y después `uv run cerebro ordenar`: lo que anotaste sigue guardado.
 
 **Si las notas caen en carpetas que no tienen sentido**, revisa los nombres de
 tus carpetas: la IA elige leyendo el nombre de cada carpeta y para qué es su

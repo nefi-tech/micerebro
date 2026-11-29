@@ -33,8 +33,15 @@ ESTRUCTURA = f"{SISTEMA}/estructura.json"
 INDICE = f"{SISTEMA}/Indice.md"
 REGISTRO = f"{SISTEMA}/Registro.md"
 # Cuando un archivo está distinto en la laptop y en el bucket, no se pisa: el que
-# llega se guarda al lado con una de estas marcas en el nombre.
-DEL_BUCKET, DE_LA_LAPTOP = " (del bucket)", " (de la laptop)"
+# llega se guarda al lado, con una de estas marcas y una huella de su contenido
+# en el nombre: «nota (del bucket 3fa9c1).md». Dos versiones distintas, dos copias.
+DEL_BUCKET, DE_LA_LAPTOP = "del bucket", "de la laptop"
+COPIA = re.compile(rf" \(({DEL_BUCKET}|{DE_LA_LAPTOP}) [0-9a-f]{{6}}\)\.\w+$")
+
+
+def es_copia(clave: str) -> bool:
+    """¿Es la copia que dejó un choque entre la laptop y el bucket?"""
+    return bool(COPIA.search(clave))
 
 PROHIBIDOS = re.compile(r'[\\/:*?"<>|#^\[\]]')
 

@@ -67,8 +67,10 @@ como Claude Code, Codex o Cursor dentro de esta carpeta, lo lee solo.
 
 1. **La IA ordena, no reescribe.** El texto de una nota son las palabras de la
    persona. No se resume, no se corrige el estilo, no se completa.
-2. **Nada se edita, nada se borra.** Volver sobre un tema es una nota nueva
-   enlazada a la anterior. Lo que hay en `{entrada}/` es intocable.
+2. **Lo que entró no se toca.** `{entrada}/` no se edita ni se borra. El texto
+   de una nota tampoco se corrige: volver sobre un tema es una nota nueva. Una
+   nota sí se puede cambiar de carpeta, y conviene hacerlo desde Obsidian, que
+   corrige los enlaces que apuntan a ella.
 3. **Una nota, un asunto.** Si una entrada habla de tres cosas, son tres notas.
 4. **Toda nota dice de dónde salió**: la propiedad `origen` enlaza a su entrada.
 5. **Al responder, solo las notas.** Cada dato lleva la nota de donde salió y su

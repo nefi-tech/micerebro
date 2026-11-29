@@ -197,8 +197,8 @@ carpeta y en el bucket.
   próximo `bajar` la trae de vuelta. Para borrarla de verdad, bórrala también
   en la consola de S3.
 - **No pisa.** Si una nota está distinta en la laptop y en el bucket, `subir`
-  y `bajar` dejan la que había y guardan la otra al lado, con «(del bucket)» o
-  «(de la laptop)» en el nombre. Te avisan cuáles fueron: comparas, te quedas
+  y `bajar` dejan la que había y guardan la otra al lado, con «(del bucket ...)»
+  o «(de la laptop ...)» y unas letras en el nombre. Te avisan cuáles fueron: comparas, te quedas
   con una y borras la otra.
 - **Copia solo texto** (`.md` y `.json`). Los audios que grabaste se quedan
   donde se grabaron.

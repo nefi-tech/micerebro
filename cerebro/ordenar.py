@@ -26,13 +26,12 @@ from .buscar import parecidas, todas
 from .config import Config
 from .notas import (
     BANDEJA,
-    DE_LA_LAPTOP,
-    DEL_BUCKET,
     ENTRADA,
     INDICE,
     REGISTRO,
     Nota,
     carpetas,
+    es_copia,
     es_nota,
     estructura,
     nombre_limpio,
@@ -120,8 +119,9 @@ def _cortes(propuestas: list[dict], total: int) -> list[dict]:
 
 
 def proponer(config: Config, texto: str, lugares: list[str], para: dict[str, str] | None = None) -> list[Nota]:
-    """Las notas que salen de un texto. Si el modelo falla, el texto entero es
-    una nota en la bandeja: nunca se pierde nada.
+    """Las notas que salen de un texto. Si el modelo no responde, avisa con un
+    `ErrorDeIA` y no escribe nada: la entrada queda pendiente para otro intento.
+    Si responde pero no ubica algo, eso va a la bandeja.
 
     `para` dice para qué es cada dominio («10-Finanzas»: «gastos, pagos...»):
     el modelo elige mejor la carpeta si sabe eso además del nombre."""
@@ -137,12 +137,8 @@ def proponer(config: Config, texto: str, lugares: list[str], para: dict[str, str
     numeradas = "\n".join(f"[{i}] {frase}" for i, frase in enumerate(partes, 1))
     lista = "\n".join(f"{i}. {descrita(lugar)}" for i, lugar in enumerate(lugares, 1))
     mensaje = f"CARPETAS:\n{lista or '(ninguna)'}\n\nTEXTO:\n{numeradas}"
-    try:
-        respuesta = ia.extraer_json(ia.preguntar(config, REGLAS, mensaje, json=True))
-        propuestas = respuesta.get("notas", []) if isinstance(respuesta, dict) else respuesta
-    except ia.ErrorDeIA as error:
-        print(f"  (la IA no pudo ordenar: {error}. Va entero a la bandeja.)")
-        propuestas = []
+    respuesta = ia.extraer_json(ia.preguntar(config, REGLAS, mensaje, json=True))
+    propuestas = respuesta.get("notas", []) if isinstance(respuesta, dict) else respuesta
     notas = []
     for corte in _cortes(propuestas if isinstance(propuestas, list) else [], len(partes)):
         cuerpo = union.join(partes[corte["desde"] - 1 : corte["hasta"]])
@@ -173,20 +169,27 @@ def anotar(config: Config, almacen: Almacen, texto: str, *, medio: str = "texto"
     origen = guardar_entrada(almacen, texto, medio, ahora)
     if config.ia == "ninguna":
         return []
-    return ordenar_entrada(config, almacen, origen, texto.strip(), ahora, medio)
+    try:
+        return ordenar_entrada(config, almacen, origen, texto.strip(), ahora, medio)
+    except ia.ErrorDeIA as error:
+        raise ia.ErrorDeIA(f"{error} {PENDIENTE}") from error
+
+
+PENDIENTE = "Tu texto quedó guardado en la entrada, sin ordenar. Cuando la IA responda: uv run cerebro ordenar"
 
 
 def guardar_entrada(almacen: Almacen, texto: str, medio: str, ahora: datetime) -> str:
     """Lo que entra a `00-Entrada/`, sin quitarle ni un espacio. Devuelve su clave.
 
-    Una captura nunca pisa a otra: si ya hay una entrada con ese nombre (dos
-    capturas en el mismo segundo que empiezan igual), a esta se le pone un número."""
+    Una captura nunca pisa a otra, ni aunque lleguen dos a la vez: se escribe
+    con `crear`, que solo escribe si el archivo no existía, y si ya había una
+    con ese nombre se prueba con un número."""
     base = f"{ENTRADA}/{ahora:%Y-%m-%d %H%M%S} {nombre_limpio(texto, 40)}"
-    origen, numero = f"{base}.md", 2
-    while almacen.existe(origen):
-        origen, numero = f"{base} ({numero}).md", numero + 1
     final = "" if texto.endswith("\n") else "\n"
-    almacen.escribir(origen, f"---\nfecha: {ahora:%Y-%m-%dT%H:%M:%S}\nmedio: {medio}\n---\n\n{texto}{final}")
+    contenido = f"---\nfecha: {ahora:%Y-%m-%dT%H:%M:%S}\nmedio: {medio}\n---\n\n{texto}{final}"
+    origen, numero = f"{base}.md", 2
+    while not almacen.crear(origen, contenido):
+        origen, numero = f"{base} ({numero}).md", numero + 1
     return origen
 
 
@@ -196,7 +199,7 @@ def pendientes(almacen: Almacen) -> list[str]:
     entradas = [
         c
         for c in almacen.listar(f"{ENTRADA}/")
-        if c.endswith(".md") and c.count("/") == 1 and not c.endswith((f"{DEL_BUCKET}.md", f"{DE_LA_LAPTOP}.md"))
+        if c.endswith(".md") and c.count("/") == 1 and not es_copia(c)
     ]
     return [clave for clave in entradas if f"[[{clave.removesuffix('.md')}]]" not in registro]
 
@@ -224,25 +227,19 @@ def ordenar_entrada(
     datos = estructura(almacen)
     para = {dominio["carpeta"]: dominio.get("para", "") for dominio in datos.get("dominios", [])}
     notas = proponer(config, texto, carpetas(datos), para)
-    usadas = {nota.clave for nota in existentes}
     for nota in notas:
         nota.fecha = ahora
         nota.origen = origen
         nota.relacionadas = [parecida.clave for parecida in parecidas(existentes, nota)]
-        clave = nota.clave_nueva()
-        numero = 2
-        while clave in usadas:
-            clave = nota.clave_nueva().removesuffix(".md") + f" ({numero}).md"
-            numero += 1
-        usadas.add(clave)
-        nota.clave = clave
-        almacen.escribir(clave, nota.markdown())
+        base, numero = nota.clave_nueva().removesuffix(".md"), 2
+        nota.clave = f"{base}.md"
+        while not almacen.crear(nota.clave, nota.markdown()):  # dos notas con el mismo título no se pisan
+            nota.clave, numero = f"{base} ({numero}).md", numero + 1
 
     linea = f"- {ahora:%Y-%m-%d %H:%M} | {medio} | [[{origen.removesuffix('.md')}]] | " + ", ".join(
         f"[[{nota.clave.removesuffix('.md')}]]" for nota in notas
     )
-    registro = almacen.leer(REGISTRO) if almacen.existe(REGISTRO) else "# Registro\n\n"
-    almacen.escribir(REGISTRO, registro.rstrip("\n") + "\n" + linea + "\n")
+    almacen.anadir(REGISTRO, linea + "\n")
     rehacer_indice(almacen)
     return notas
 

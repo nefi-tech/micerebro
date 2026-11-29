@@ -88,7 +88,10 @@ def _lo_que_toca(texto: str, buscadas: set[str], largo: int = 1500) -> str:
     letras: así un dato que está al final no se queda fuera por estar al final."""
     if len(texto) <= largo:
         return texto
-    pedazos = [p.strip() for p in re.split(r"\n\s*\n|(?<=[.!?])\s+", texto) if p.strip()]
+    frases = [p.strip() for p in re.split(r"\n\s*\n|(?<=[.!?])\s+", texto) if p.strip()]
+    # Una frase sin puntos puede ser más larga que todo el cupo: se parte cada 300 letras, entre palabras.
+    pedazos = [trozo for frase in frases for trozo in re.findall(r".{1,300}(?:\s+|$)", frase, flags=re.S)]
+    pedazos = [p.strip() for p in pedazos if p.strip()]
     por_puntaje = sorted(range(len(pedazos)), key=lambda i: -len(buscadas & set(palabras(pedazos[i]))))
     elegidos, total = [], 0
     for i in por_puntaje:

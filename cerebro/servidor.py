@@ -38,6 +38,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.parse
 import urllib.request
 import uuid
 import webbrowser
@@ -55,6 +56,7 @@ from .voz import ErrorDeVoz, transcribir
 PAGINA = Path(__file__).resolve().parent.parent / "web" / "index.html"
 EXTENSIONES = {"audio/webm": ".webm", "audio/mp4": ".mp4", "audio/ogg": ".ogg", "audio/mpeg": ".mp3", "audio/wav": ".wav"}
 AUDIO = re.compile(rf"^{ENTRADA}/audio/[\w -]+\.(webm|mp4|ogg|mp3|wav)$")
+INTENTOS = 20  # claves malas que aguanta la página abierta al celular
 MAXIMO = 50 * 1024 * 1024  # un audio de más de 50 MB no es una nota de voz
 
 
@@ -74,6 +76,7 @@ class Cerebro:
 
     def __init__(self, config: Config, clave: str = "") -> None:
         self.clave = clave  # vacía en tu laptop; con valor cuando se abre al celular
+        self.fallos = 0  # cuántas claves malas llegaron
         if config.almacen not in ("carpeta", "hibrido"):
             raise ValueError('La página de tu laptop necesita tu carpeta: pon "almacen": "carpeta" o "hibrido" en cerebro.json.')
         self.con_ia = config
@@ -87,8 +90,8 @@ class Cerebro:
         if not (self.hay_ia and datos.get("con_ia")):
             return self.sin_ia
         if self.con_ia.ia == "ollama":
-            # Si Ollama está apagado es mejor decirlo antes de guardar: sin esto
-            # la nota entraría entera a la bandeja y no sabrías por qué.
+            # Si Ollama está apagado es mejor decirlo antes de guardar, para que
+            # puedas elegir entre abrirlo o guardar sin ordenar.
             try:
                 urllib.request.urlopen(self.con_ia.ia_url.rstrip("/") + "/api/tags", timeout=3).close()
             except OSError as error:
@@ -112,10 +115,10 @@ class Cerebro:
         }
 
     def nota(self, datos: dict) -> dict:
-        texto = str(datos.get("texto", "")).strip()
-        if not texto:
+        texto = str(datos.get("texto", ""))
+        if not texto.strip():
             raise ValueError("La nota está vacía.")
-        return self._guardar(datos, texto, "texto")
+        return self._guardar(datos, texto, "texto")  # entra como se escribió, con sus espacios
 
     def preguntar(self, datos: dict) -> dict:
         respuesta = responder(self._config(datos), self.almacen, str(datos.get("pregunta", "")))
@@ -131,18 +134,14 @@ class Cerebro:
         if tipo not in EXTENSIONES:
             raise ValueError(f"No acepto este tipo de audio: {tipo}")
         clave = f"{ENTRADA}/audio/{time.strftime('%Y-%m-%d %H%M%S')} {uuid.uuid4().hex[:6]}{EXTENSIONES[tipo]}"
-        enlace = "/subir?clave=" + clave.replace(" ", "%20")
-        if self.clave:  # el audio se sube sin cabeceras propias, así que el permiso viaja en el enlace
-            enlace += "&llave=" + self.clave
+        enlace = "/subir?clave=" + urllib.parse.quote(clave)
         return {"clave": clave, "enlace": enlace, "tipo": tipo}
 
     def recibir_audio(self, clave: str, contenido: bytes) -> None:
         """El audio queda en `00-Entrada/audio/`, tal cual se grabó."""
         if not AUDIO.match(clave):
             raise ValueError("Esa clave no es un audio de la entrada.")
-        destino = self.raiz / clave
-        destino.parent.mkdir(parents=True, exist_ok=True)
-        destino.write_bytes(contenido)
+        self.almacen.escribir_bytes(clave, contenido)  # en modo híbrido, también al bucket
 
     def audio(self, datos: dict) -> dict:
         clave = str(datos.get("clave", ""))
@@ -185,16 +184,22 @@ def _manejador(cerebro: Cerebro, propios: set[str]) -> type[BaseHTTPRequestHandl
         def _json(self, codigo: int, datos: dict) -> None:
             self._responder(codigo, json.dumps(datos, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-        def _permitido(self, llave: str | None = None) -> bool:
+        def _permitido(self) -> bool:
             """Quién puede escribir en tu cerebro.
 
             En tu laptop: solo la página que entrega este servidor (otra web
-            abierta en tu navegador no). Abierto al celular: quien tenga la clave."""
+            abierta en tu navegador no). Abierto al celular: quien tenga la
+            clave, que viaja en una cabecera y no en la dirección. Después de
+            `INTENTOS` claves malas la página deja de aceptar claves."""
             if cerebro.clave:
-                dada = llave if llave is not None else self.headers.get("x-clave", "")
+                if cerebro.fallos >= INTENTOS:
+                    return False
+                dada = self.headers.get("x-clave", "")
                 if hmac.compare_digest(dada.encode(), cerebro.clave.encode()):
                     return True
-                time.sleep(1)  # que adivinar la clave a ciegas salga lento
+                cerebro.fallos += 1
+                if cerebro.fallos == INTENTOS:
+                    print(f"\n{INTENTOS} claves incorrectas: la página dejó de aceptar claves. Apágala (Ctrl+C) y vuelve a prenderla.")
                 return False
             origen = self.headers.get("origin")
             return origen is None or origen in propios
@@ -217,7 +222,7 @@ def _manejador(cerebro: Cerebro, propios: set[str]) -> type[BaseHTTPRequestHandl
                 return
             if not self._permitido():
                 if cerebro.clave:
-                    self._json(401, {"error": "La clave no es correcta."})
+                    self._json(401, {"error": self._sin_permiso()})
                 else:
                     self._json(403, {"error": "Esta página solo se puede usar desde la misma laptop. Para el celular: uv run cerebro web --celular"})
                 return
@@ -239,17 +244,22 @@ def _manejador(cerebro: Cerebro, propios: set[str]) -> type[BaseHTTPRequestHandl
                 print(f"  Error al atender la página: {error!r}")
                 self._json(500, {"error": "Algo falló en el programa. Mira la terminal donde corre la página."})
 
+        def _sin_permiso(self) -> str:
+            if cerebro.fallos >= INTENTOS:
+                return "Demasiadas claves incorrectas. Apaga la página en la laptop y vuelve a prenderla."
+            return "La clave no es correcta."
+
         def do_PUT(self) -> None:
-            ruta, _, consulta = self.path.partition("?")
-            campos = dict(par.split("=", 1) for par in consulta.split("&") if "=" in par)
-            if ruta != "/subir" or "clave" not in campos:
+            direccion = urllib.parse.urlsplit(self.path)
+            campos = urllib.parse.parse_qs(direccion.query)
+            if direccion.path != "/subir" or "clave" not in campos:
                 self._json(404, {"error": "No existe."})
                 return
-            if not self._permitido(campos.get("llave", "") if cerebro.clave else None):
-                self._json(401, {"error": "La clave no es correcta."})
+            if not self._permitido():
+                self._json(401, {"error": self._sin_permiso()})
                 return
             try:
-                cerebro.recibir_audio(campos["clave"].replace("%20", " "), self._cuerpo())
+                cerebro.recibir_audio(campos["clave"][0], self._cuerpo())
                 self._json(200, {})
             except ValueError as error:
                 self._json(422, {"error": str(error)})
@@ -304,7 +314,7 @@ def _qr(direccion: str) -> None:
 
 def servir(config: Config, puerto: int = 8765, abrir_navegador: bool = True, celular: bool = False) -> None:
     """Levanta la página y se queda escuchando hasta que pulses Ctrl+C."""
-    clave = secrets.token_hex(4) if celular else ""
+    clave = secrets.token_hex(8) if celular else ""
     cerebro = Cerebro(config, clave)
     if not cerebro.almacen.existe("90-Sistema/estructura.json"):
         raise ValueError("Todavía no hay un cerebro aquí. Primero: uv run cerebro crear")

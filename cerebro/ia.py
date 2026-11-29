@@ -12,9 +12,8 @@ Tres maneras de llamar a un modelo, con la misma función de entrada:
   perfil de AWS o el rol de la función Lambda.
 - `claude`: la API de Anthropic directa, con ANTHROPIC_API_KEY.
 
-Fíjate en lo parecido que es todo: un texto de «sistema» (las reglas), un
-mensaje, y de vuelta un texto. Lo que cambia es a dónde se manda y cómo se
-paga.
+Los tres reciben lo mismo (un texto de «sistema» con las reglas y un mensaje)
+y devuelven un texto. Cambia a dónde se manda y cómo se paga.
 """
 
 from __future__ import annotations

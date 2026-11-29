@@ -230,8 +230,8 @@
   }
 
   async function guardar() {
-    const texto = $("texto").value.trim();
-    if (!texto) { decir("estadoAnotar", "Escribe algo primero.", true); return; }
+    const texto = $("texto").value;  // se manda como se escribió: el programa guarda hasta los espacios
+    if (!texto.trim()) { decir("estadoAnotar", "Escribe algo primero.", true); return; }
     ocupado(true);
     const parar = espera("estadoAnotar", conIa() ? "Guardando y ordenando..." : "Guardando...");
     try {
@@ -287,7 +287,10 @@
     const parar = espera("estadoAnotar", conIa() ? "Transcribiendo y ordenando..." : "Transcribiendo...");
     try {
       const subida = await llamar({ accion: "subida", tipo: audio.type });
-      const puesto = await fetch(subida.enlace, { method: "PUT", headers: { "content-type": subida.tipo }, body: audio });
+      // En tu laptop el audio va al mismo programa y lleva la clave. En AWS va directo a S3, con un enlace firmado.
+      const cabeceras = { "content-type": subida.tipo };
+      if (subida.enlace.startsWith("/")) cabeceras["x-clave"] = clave;
+      const puesto = await fetch(subida.enlace, { method: "PUT", headers: cabeceras, body: audio });
       if (!puesto.ok) throw new Error("No se pudo guardar el audio (" + puesto.status + ").");
       const datos = await llamar({ accion: "audio", clave: subida.clave, con_ia: conIa() });
       parar();

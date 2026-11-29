@@ -34,7 +34,7 @@ ARCHIVO = "cerebro.json"
 MODELOS = {
     "ollama": "qwen3.5:4b-q4_K_M",
     "bedrock": "us.amazon.nova-2-lite-v1:0",
-    "claude": "claude-opus-5-5",
+    "claude": "claude-haiku-5-5",  # ordenar notas no pide el modelo más caro
 }
 
 

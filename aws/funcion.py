@@ -79,8 +79,8 @@ def _guardar(datos: dict, texto: str, medio: str) -> dict:
 
 
 def _accion_nota(datos: dict) -> dict:
-    texto = str(datos.get("texto", "")).strip()
-    if not texto:
+    texto = str(datos.get("texto", ""))
+    if not texto.strip():
         raise ValueError("La nota está vacía.")
     return _guardar(datos, texto, "texto")
 
@@ -102,7 +102,8 @@ def _accion_audio(datos: dict) -> dict:
     clave = str(datos.get("clave", ""))
     if not clave.startswith(f"{ENTRADA}/audio/"):
         raise ValueError("Esa clave no es un audio de la entrada.")
-    texto = transcribir_en_s3(CON_IA, CON_IA.bucket, clave)
+    # La función se apaga a los 5 minutos: se espera a Transcribe 4, para alcanzar a avisar.
+    texto = transcribir_en_s3(CON_IA, CON_IA.bucket, clave, espera=240)
     if not texto:
         raise ErrorDeVoz("El audio no tiene voz que se entienda.")
     return {"transcripcion": texto, **_guardar(datos, texto, "voz")}
@@ -163,3 +164,6 @@ def handler(event: dict, context: object) -> dict:
         return _respuesta(200, resultado)
     except (ErrorDeIA, ErrorDeVoz, ValueError) as error:
         return _respuesta(422, {"error": str(error)})
+    except Exception as error:  # que la página reciba un mensaje y no una respuesta rota
+        print(f"Error inesperado: {error!r}")
+        return _respuesta(500, {"error": "Algo falló en la función. El detalle está en su registro de CloudWatch."})

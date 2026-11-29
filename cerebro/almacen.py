@@ -5,6 +5,12 @@ está usando: por eso pasar a la nube es una línea de configuración.
 
     leer(clave) -> texto          escribir(clave, texto)
     listar(prefijo) -> claves     existe(clave) -> sí o no
+    crear(clave, texto) -> sí o no    escribe solo si ese archivo no existía
+    anadir(clave, texto)              agrega al final, sin perder lo que otro agregó
+
+`crear` y `anadir` existen porque pueden llegar dos capturas a la vez (dos
+toques al botón, la laptop y el celular). Preguntar «¿existe?» y después
+escribir deja un hueco entre las dos cosas; estas dos lo hacen en un solo paso.
 
 Una «clave» es la ruta de un archivo dentro del cerebro, con barras normales:
 `10-Estudio/Cálculo III/Exámenes/2026-11-24 Fecha del final.md`.
@@ -17,6 +23,7 @@ dos necesitan la librería boto3 (`uv sync --all-extras`).
 from __future__ import annotations
 
 import sys
+import threading
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -26,10 +33,15 @@ from .config import Config
 class Almacen(Protocol):
     def leer(self, clave: str) -> str: ...
     def escribir(self, clave: str, texto: str) -> None: ...
+    def crear(self, clave: str, texto: str) -> bool: ...
+    def anadir(self, clave: str, texto: str) -> None: ...
     def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None: ...
     def listar(self, prefijo: str = "") -> list[str]: ...
     def existe(self, clave: str) -> bool: ...
     def describe(self) -> str: ...
+
+
+CANDADO = threading.Lock()  # la página atiende varios pedidos a la vez
 
 
 class Carpeta:
@@ -40,10 +52,11 @@ class Carpeta:
         self.raiz = Path(ruta).expanduser().resolve()
 
     def _ruta(self, clave: str) -> Path:
-        destino = (self.raiz / clave).resolve()
-        if self.raiz not in destino.parents and destino != self.raiz:
+        # Una clave es una ruta hacia adentro: sin «..», sin unidad y sin empezar en la raíz del disco.
+        partes = Path(clave).parts
+        if not partes or ".." in partes or Path(clave).is_absolute() or ":" in partes[0] or clave.startswith(("/", "\\")):
             raise ValueError(f"La clave sale de la carpeta del cerebro: {clave}")
-        return destino
+        return self.raiz / clave
 
     def leer(self, clave: str) -> str:
         return self._ruta(clave).read_text(encoding="utf-8")
@@ -52,6 +65,22 @@ class Carpeta:
         destino = self._ruta(clave)
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text(texto, encoding="utf-8", newline="\n")
+
+    def crear(self, clave: str, texto: str) -> bool:
+        destino = self._ruta(clave)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with open(destino, "x", encoding="utf-8", newline="\n") as archivo:  # "x": falla si ya existe
+                archivo.write(texto)
+        except FileExistsError:
+            return False
+        return True
+
+    def anadir(self, clave: str, texto: str) -> None:
+        destino = self._ruta(clave)
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        with CANDADO, open(destino, "a", encoding="utf-8", newline="\n") as archivo:
+            archivo.write(texto)
 
     def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None:
         destino = self._ruta(clave)
@@ -114,6 +143,42 @@ class S3:
             ContentType="text/markdown; charset=utf-8",
         )
 
+    def _poner(self, clave: str, texto: str, **condicion: str) -> bool:
+        """Escribe con una condición de S3 (`IfNoneMatch="*"`: solo si no existe;
+        `IfMatch=etiqueta`: solo si nadie lo cambió). Dice si se escribió."""
+        try:
+            self.cliente.put_object(
+                Bucket=self.bucket,
+                Key=clave,
+                Body=texto.encode("utf-8"),
+                ContentType="text/markdown; charset=utf-8",
+                **condicion,
+            )
+        except Exception as error:
+            codigo = getattr(error, "response", {}).get("Error", {}).get("Code", "")
+            if codigo in ("PreconditionFailed", "ConditionalRequestConflict", "412", "409"):
+                return False
+            raise
+        return True
+
+    def crear(self, clave: str, texto: str) -> bool:
+        return self._poner(clave, texto, IfNoneMatch="*")
+
+    def anadir(self, clave: str, texto: str) -> None:
+        for _ in range(10):  # si otro escribió entre que leí y escribí, vuelvo a leer
+            try:
+                objeto = self.cliente.get_object(Bucket=self.bucket, Key=clave)
+            except Exception as error:
+                if getattr(error, "response", {}).get("Error", {}).get("Code", "") != "NoSuchKey":
+                    raise
+                if self._poner(clave, texto, IfNoneMatch="*"):
+                    return
+                continue
+            actual = objeto["Body"].read().decode("utf-8")
+            if self._poner(clave, actual + texto, IfMatch=objeto["ETag"]):
+                return
+        raise ValueError(f"No pude añadir a {clave}: demasiadas escrituras a la vez. Vuelve a intentar.")
+
     def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None:
         self.cliente.put_object(
             Bucket=self.bucket, Key=clave, Body=datos, ContentType=tipo or "application/octet-stream"
@@ -166,6 +231,16 @@ class Espejo:
     def escribir(self, clave: str, texto: str) -> None:
         self.carpeta.escribir(clave, texto)
         self._copiar(lambda: self.nube.escribir(clave, texto), clave)
+
+    def crear(self, clave: str, texto: str) -> bool:
+        if not self.carpeta.crear(clave, texto):
+            return False
+        self._copiar(lambda: self.nube.escribir(clave, texto), clave)
+        return True
+
+    def anadir(self, clave: str, texto: str) -> None:
+        self.carpeta.anadir(clave, texto)
+        self._copiar(lambda: self.nube.escribir(clave, self.carpeta.leer(clave)), clave)
 
     def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None:
         self.carpeta.escribir_bytes(clave, datos, tipo)

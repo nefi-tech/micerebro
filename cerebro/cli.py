@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import hashlib
 import json
 import re
 import sys
@@ -32,7 +33,7 @@ from .almacen import S3, Almacen, Carpeta, abrir
 from .buscar import todas
 from .config import ARCHIVO, Config, cargar
 from .ia import ErrorDeIA
-from .notas import DE_LA_LAPTOP, DEL_BUCKET, ESTRUCTURA, INDICE, REGISTRO, es_nota
+from .notas import DE_LA_LAPTOP, DEL_BUCKET, ENTRADA, ESTRUCTURA, INDICE, REGISTRO, es_copia, es_nota
 from .ordenar import anotar, guardar_entrada, ordenar_entrada, ordenar_pendientes, pendientes, rehacer_indice
 from .preguntar import responder
 from .voz import ErrorDeVoz, transcribir
@@ -99,13 +100,21 @@ def _anotar(config: Config, opciones: argparse.Namespace) -> None:
         inicio = time.perf_counter()
         _mostrar(anotar(config, almacen, texto), time.perf_counter() - inicio)
         return
-    # Un texto largo entra entero, una sola vez, y se ordena por partes.
+    # Un texto largo se guarda primero, todo: la copia exacta en `archivos/` y
+    # una entrada por tanda. Después se ordena tanda por tanda. Si la IA se cae
+    # a la mitad, las tandas que faltan siguen ahí, pendientes, para `ordenar`.
     print(f"Es un texto largo: lo ordeno en {len(tandas)} tandas de hasta {POR_TANDA} párrafos.")
     ahora = datetime.now()
-    origen = guardar_entrada(almacen, texto, "texto", ahora)
-    for tanda in tandas:
+    nombre = Path(opciones.archivo).name if opciones.archivo else "texto"
+    almacen.crear(f"{ENTRADA}/archivos/{ahora:%Y-%m-%d %H%M%S} {nombre}.md", texto)
+    entradas = [guardar_entrada(almacen, tanda, "texto", ahora) for tanda in tandas]
+    for numero, (entrada, tanda) in enumerate(zip(entradas, tandas), 1):
         inicio = time.perf_counter()
-        notas = ordenar_entrada(config, almacen, origen, tanda, ahora, "texto")
+        try:
+            notas = ordenar_entrada(config, almacen, entrada, tanda, ahora, "texto")
+        except ErrorDeIA as error:
+            faltan = len(tandas) - numero + 1
+            raise ErrorDeIA(f"{error} Quedaron {faltan} tanda(s) guardadas sin ordenar. Cuando la IA responda: uv run cerebro ordenar") from error
         _mostrar(notas, time.perf_counter() - inicio)
 
 
@@ -165,7 +174,7 @@ def copiar(origen: Almacen, destino: Almacen, marca: str) -> tuple[int, list[str
 
     Si un archivo está en los dos lados y dice cosas distintas, el del destino
     se queda como está y el que llega se guarda al lado, con `marca` en el
-    nombre («nota (del bucket).md»): tú decides con cuál te quedas. Devuelve
+    nombre («nota (del bucket 3fa9c1).md»): tú decides con cuál te quedas. Devuelve
     cuántos copió y cuáles chocaron.
     """
     en_destino = set(destino.listar())
@@ -182,12 +191,12 @@ def copiar(origen: Almacen, destino: Almacen, marca: str) -> tuple[int, list[str
         if clave == REGISTRO:
             destino.escribir(clave, _unir_registros(actual, contenido))
             return 1, ""
-        if clave.endswith((f"{DEL_BUCKET}.md", f"{DE_LA_LAPTOP}.md")):
+        if es_copia(clave):
             return 0, ""
+        # La huella va en el nombre: otra versión distinta deja otra copia, y la misma no se repite.
+        huella = hashlib.sha256(contenido.encode("utf-8")).hexdigest()[:6]
         nombre, punto, extension = clave.rpartition(".")
-        copia = f"{nombre}{marca}{punto}{extension}"
-        if copia not in en_destino or destino.leer(copia) != contenido:
-            destino.escribir(copia, contenido)
+        destino.crear(f"{nombre} ({marca} {huella}){punto}{extension}", contenido)
         return 0, clave
 
     with ThreadPoolExecutor(max_workers=16) as hilos:
@@ -202,7 +211,7 @@ def _avisar_choques(choques: list[str], marca: str) -> None:
     print(f"\n{len(choques)} archivo(s) están distintos en los dos lados. No pisé ninguno:")
     for clave in choques:
         print(f"  {clave}")
-    print(f"El que llegó quedó al lado, con «{marca.strip()}» en el nombre. Compara, quédate con uno y borra el otro.")
+    print(f"El que llegó quedó al lado, con «{marca}» en el nombre. Compara, quédate con uno y borra el otro.")
 
 
 def _subir(config: Config, opciones: argparse.Namespace) -> None:

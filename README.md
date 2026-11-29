@@ -205,10 +205,10 @@ el de Luis; en la raíz, el tuyo.
 
 | Lo que ves | Qué hacer |
 |---|---|
-| Todo cae entero en `05-Bandeja/` | Ollama está apagado. Ábrelo o corre `ollama ps` |
+| «Ollama no está corriendo» | Ábrelo o corre `ollama ps`. Lo que anotaste quedó guardado: `uv run cerebro ordenar` lo retoma |
 | «Falta la librería» | `uv sync --all-extras` |
 | «Todavía no hay un cerebro aquí» | `uv run cerebro crear` |
-| Una nota cayó en una carpeta que no era | Muévela a mano. Un modelo chico a veces elige mal la carpeta |
+| Una nota cayó en una carpeta que no era | Muévela desde Obsidian, que corrige los enlaces. Un modelo chico a veces elige mal la carpeta |
 | No encuentra algo que anotaste | Pregunta con las palabras que usaste al anotar |
 
 ## Para leer el código
@@ -219,7 +219,7 @@ un solo archivo, en `web/`. Empieza por `cerebro/ordenar.py`.
 El detalle de cómo funciona cada paso está en
 [docs/como-funciona.md](docs/como-funciona.md).
 
-Las pruebas no usan IA ni internet:
+Las pruebas no usan IA ni internet, y GitHub las corre en cada cambio:
 
 ```
 uv run python -m unittest discover pruebas

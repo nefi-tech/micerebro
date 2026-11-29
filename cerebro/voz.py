@@ -11,6 +11,7 @@ Las dos devuelven lo mismo: el texto de lo que dijiste.
 
 from __future__ import annotations
 
+import functools
 import json
 import time
 import uuid
@@ -31,12 +32,18 @@ class ErrorDeVoz(Exception):
     """No se pudo transcribir. El mensaje dice qué revisar."""
 
 
-def _whisper(config: Config, ruta: Path) -> str:
+@functools.cache
+def _modelo_de_voz():
+    """Cargar Whisper tarda unos segundos: se hace una vez y se reusa."""
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
         raise ErrorDeVoz("Falta la librería: uv sync --all-extras") from error
-    modelo = WhisperModel("small", device="cpu", compute_type="int8")
+    return WhisperModel("small", device="cpu", compute_type="int8")
+
+
+def _whisper(config: Config, ruta: Path) -> str:
+    modelo = _modelo_de_voz()
     try:
         segmentos, _ = modelo.transcribe(str(ruta), language=config.idioma, vad_filter=True)
     except TypeError:

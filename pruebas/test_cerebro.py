@@ -5,24 +5,43 @@
 No usan IA ni internet: trabajan con carpetas temporales.
 """
 
+import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from pathlib import Path
+from unittest import mock
 
+from cerebro import crear, ia
 from cerebro.almacen import Carpeta
 from cerebro.cli import copiar
 from cerebro.config import Config
-from cerebro.notas import DEL_BUCKET, ENTRADA, INDICE, REGISTRO
+from cerebro.notas import DEL_BUCKET, ENTRADA, INDICE, REGISTRO, es_copia, es_nota
 from cerebro.ordenar import anotar, guardar_entrada, pendientes
 from cerebro.preguntar import _lo_que_toca
 
 SIN_IA = Config(ia="ninguna")
+CON_IA = Config(ia="ollama")
 AHORA = datetime(2026, 11, 28, 10, 0, 0)
 
 
 def carpeta() -> Carpeta:
     return Carpeta(tempfile.mkdtemp())
+
+
+def cerebro_armado() -> Carpeta:
+    almacen = carpeta()
+    crear.crear(almacen, {"persona": {"nombre": "Ana"}, "dominios": [{"nombre": "Estudio", "intereses": [{"nombre": "Tesis"}]}]})
+    return almacen
+
+
+def modelo_que_responde(config, sistema, mensaje, json=False):
+    """Hace de modelo: una sola nota con todo el texto, en la primera carpeta."""
+    return '{"notas": [{"titulo": "Avance de la tesis", "desde": 1, "hasta": 1, "carpeta": 1, "tags": ["tesis"]}]}'
+
+
+def modelo_caido(config, sistema, mensaje, json=False):
+    raise ia.ErrorDeIA("Ollama no está corriendo.")
 
 
 class LaEntrada(unittest.TestCase):
@@ -43,10 +62,46 @@ class LaEntrada(unittest.TestCase):
         self.assertIn("Cálculo.", almacen.leer(primera))
         self.assertIn("Física.", almacen.leer(segunda))
 
+    def test_diez_capturas_iguales_a_la_vez_son_diez_entradas(self):
+        almacen = carpeta()
+        with ThreadPoolExecutor(max_workers=10) as hilos:
+            claves = list(hilos.map(lambda _: guardar_entrada(almacen, "La misma frase.", "texto", AHORA), range(10)))
+        self.assertEqual(len(set(claves)), 10)
+        self.assertEqual(len(almacen.listar(f"{ENTRADA}/")), 10)
+
     def test_un_texto_vacio_no_guarda_nada(self):
         almacen = carpeta()
         self.assertEqual(anotar(SIN_IA, almacen, "   \n "), [])
         self.assertEqual(almacen.listar(), [])
+
+
+class Ordenar(unittest.TestCase):
+    """Con un modelo de mentira, para no depender de Ollama."""
+
+    def test_diez_notas_iguales_a_la_vez_no_se_pisan_y_el_registro_las_tiene_todas(self):
+        almacen = cerebro_armado()
+        with mock.patch.object(ia, "preguntar", modelo_que_responde):
+            with ThreadPoolExecutor(max_workers=10) as hilos:
+                list(hilos.map(lambda _: anotar(CON_IA, almacen, "Terminé el capítulo dos."), range(10)))
+        self.assertEqual(sum(1 for clave in almacen.listar() if es_nota(clave)), 10)
+        self.assertEqual(almacen.leer(REGISTRO).count("| texto |"), 10)
+        self.assertEqual(pendientes(almacen), [])
+
+    def test_si_la_ia_no_responde_la_entrada_queda_pendiente(self):
+        almacen = cerebro_armado()
+        with mock.patch.object(ia, "preguntar", modelo_caido):
+            with self.assertRaises(ia.ErrorDeIA):
+                anotar(CON_IA, almacen, "Terminé el capítulo dos.")
+        self.assertEqual(len(pendientes(almacen)), 1)
+        self.assertEqual(sum(1 for clave in almacen.listar() if es_nota(clave)), 0)
+
+
+class LaCarpeta(unittest.TestCase):
+    def test_una_clave_no_puede_salir_de_la_carpeta(self):
+        almacen = carpeta()
+        for clave in ("../fuera.md", "10-Estudio/../../fuera.md", "/etc/fuera.md", "C:/fuera.md", ""):
+            with self.assertRaises(ValueError):
+                almacen.escribir(clave, "x")
 
 
 class Copiar(unittest.TestCase):
@@ -66,7 +121,9 @@ class Copiar(unittest.TestCase):
         copiadas, choques = copiar(bucket, laptop, DEL_BUCKET)
         self.assertEqual(choques, ["10-Estudio/nota.md"])
         self.assertEqual(laptop.leer("10-Estudio/nota.md"), "mi edición de hoy")
-        self.assertEqual(laptop.leer(f"10-Estudio/nota{DEL_BUCKET}.md"), "versión vieja del bucket")
+        (copia,) = [clave for clave in laptop.listar() if es_copia(clave)]
+        self.assertIn(DEL_BUCKET, copia)
+        self.assertEqual(laptop.leer(copia), "versión vieja del bucket")
 
     def test_repetir_la_copia_no_multiplica_los_choques(self):
         bucket, laptop = carpeta(), carpeta()
@@ -74,8 +131,18 @@ class Copiar(unittest.TestCase):
         laptop.escribir("nota.md", "otra")
         copiar(bucket, laptop, DEL_BUCKET)
         copiar(bucket, laptop, DEL_BUCKET)
-        notas = [clave for clave in laptop.listar() if clave != INDICE]
-        self.assertEqual(notas, [f"nota{DEL_BUCKET}.md", "nota.md"])
+        self.assertEqual(len([clave for clave in laptop.listar() if clave != INDICE]), 2)
+
+    def test_dos_versiones_distintas_del_bucket_dejan_dos_copias(self):
+        bucket, laptop = carpeta(), carpeta()
+        laptop.escribir("nota.md", "la mía")
+        bucket.escribir("nota.md", "primera del bucket")
+        copiar(bucket, laptop, DEL_BUCKET)
+        bucket.escribir("nota.md", "segunda del bucket")
+        copiar(bucket, laptop, DEL_BUCKET)
+        copias = sorted(laptop.leer(clave) for clave in laptop.listar() if es_copia(clave))
+        self.assertEqual(copias, ["primera del bucket", "segunda del bucket"])
+        self.assertEqual(laptop.leer("nota.md"), "la mía")
 
     def test_el_registro_se_une_y_no_pierde_lineas(self):
         bucket, laptop = carpeta(), carpeta()
@@ -89,7 +156,7 @@ class Copiar(unittest.TestCase):
 
     def test_la_copia_de_un_choque_no_queda_como_entrada_por_ordenar(self):
         almacen = carpeta()
-        almacen.escribir(f"{ENTRADA}/2026-11-28 100000 algo{DEL_BUCKET}.md", "x")
+        almacen.escribir(f"{ENTRADA}/2026-11-28 100000 algo ({DEL_BUCKET} 3fa9c1).md", "x")
         self.assertEqual(pendientes(almacen), [])
 
 
@@ -103,6 +170,10 @@ class LoQueLeeElModelo(unittest.TestCase):
         recorte = _lo_que_toca(texto, {"examen", "calcul"})
         self.assertIn("16 de diciembre", recorte)
         self.assertLessEqual(len(recorte), 1700)
+
+    def test_tambien_si_la_nota_es_un_solo_parrafo_sin_puntos(self):
+        texto = "y después hablamos de otra cosa " * 80 + "y el examen de Cálculo quedó para el 16 de diciembre"
+        self.assertIn("16 de diciembre", _lo_que_toca(texto, {"examen", "calcul"}))
 
 
 if __name__ == "__main__":
