@@ -74,7 +74,11 @@ def _nota(nota) -> dict:
 
 def _guardar(datos: dict, texto: str, medio: str) -> dict:
     config = _config(datos)
-    notas = anotar(config, ALMACEN, texto, medio=medio)
+    try:
+        notas = anotar(config, ALMACEN, texto, medio=medio)
+    except ErrorDeIA as error:
+        # Ya está guardado: no es un fallo, es un aviso. La página lo muestra y limpia el cuadro.
+        return {"notas": [], "ordenado": False, "aviso": str(error)}
     return {"notas": [_nota(nota) for nota in notas], "ordenado": config.ia != "ninguna"}
 
 

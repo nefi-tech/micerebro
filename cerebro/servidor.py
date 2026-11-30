@@ -89,20 +89,15 @@ class Cerebro:
         """Con modelo solo si hay uno configurado y la página lo pidió."""
         if not (self.hay_ia and datos.get("con_ia")):
             return self.sin_ia
-        if self.con_ia.ia == "ollama":
-            # Si Ollama está apagado es mejor decirlo antes de guardar, para que
-            # puedas elegir entre abrirlo o guardar sin ordenar.
-            try:
-                urllib.request.urlopen(self.con_ia.ia_url.rstrip("/") + "/api/tags", timeout=3).close()
-            except OSError as error:
-                raise ErrorDeIA(
-                    "Ollama no está corriendo. Ábrelo y vuelve a intentar, o apaga «Usar IA» para solo guardar."
-                ) from error
         return self.con_ia
 
     def _guardar(self, datos: dict, texto: str, medio: str) -> dict:
         config = self._config(datos)
-        notas = anotar(config, self.almacen, texto, medio=medio)
+        try:
+            notas = anotar(config, self.almacen, texto, medio=medio)
+        except ErrorDeIA as error:
+            # Ya está guardado: no es un fallo, es un aviso. La página lo muestra y limpia el cuadro.
+            return {"notas": [], "ordenado": False, "aviso": str(error)}
         return {"notas": [_nota(nota) for nota in notas], "ordenado": config.ia != "ninguna"}
 
     def estado(self, datos: dict) -> dict:
@@ -147,7 +142,6 @@ class Cerebro:
         clave = str(datos.get("clave", ""))
         if not AUDIO.match(clave) or not (self.raiz / clave).is_file():
             raise ValueError("Esa clave no es un audio de la entrada.")
-        self._config(datos)  # si el modelo está apagado, que avise antes de transcribir
         texto = transcribir(self.con_ia, str(self.raiz / clave))
         if not texto:
             raise ErrorDeVoz("El audio no tiene voz que se entienda.")

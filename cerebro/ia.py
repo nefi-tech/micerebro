@@ -34,6 +34,12 @@ class ErrorDeIA(Exception):
     """El modelo no respondió. El mensaje dice qué revisar."""
 
 
+class RespuestaMala(ErrorDeIA):
+    """El modelo sí respondió, pero no lo que se le pidió (vacío, o sin JSON).
+    Se distingue porque se trata distinto: si no hay modelo se espera a que
+    vuelva; si respondió mal se le pregunta otra vez."""
+
+
 def _post(url: str, cuerpo: dict[str, Any], cabeceras: dict[str, str]) -> dict[str, Any]:
     pedido = urllib.request.Request(
         url,
@@ -139,7 +145,7 @@ def preguntar(config: Config, sistema: str, mensaje: str, *, json: bool = False)
         raise ErrorDeIA(f"No conozco el motor de IA «{config.ia}». Usa: {', '.join(MOTORES)}.")
     texto = motor(config, sistema, mensaje, json).strip()
     if not texto:
-        raise ErrorDeIA("El modelo devolvió una respuesta vacía.")
+        raise RespuestaMala("El modelo devolvió una respuesta vacía.")
     return texto
 
 
@@ -152,9 +158,9 @@ def extraer_json(texto: str) -> Any:
         limpio = limpio[4:] if limpio.lower().startswith("json") else limpio
     inicio = min((i for i in (limpio.find("{"), limpio.find("[")) if i >= 0), default=-1)
     if inicio < 0:
-        raise ErrorDeIA("El modelo no devolvió JSON.")
+        raise RespuestaMala("El modelo no devolvió JSON.")
     cierre = max(limpio.rfind("}"), limpio.rfind("]"))
     try:
         return jsonlib.loads(limpio[inicio : cierre + 1])
     except ValueError as error:
-        raise ErrorDeIA("El modelo devolvió un JSON que no se puede leer.") from error
+        raise RespuestaMala("El modelo devolvió un JSON que no se puede leer.") from error

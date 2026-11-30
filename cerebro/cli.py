@@ -21,11 +21,9 @@ import argparse
 import dataclasses
 import hashlib
 import json
-import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
 from pathlib import Path
 
 from . import crear as creador
@@ -33,8 +31,8 @@ from .almacen import S3, Almacen, Carpeta, abrir
 from .buscar import todas
 from .config import ARCHIVO, Config, cargar
 from .ia import ErrorDeIA
-from .notas import DE_LA_LAPTOP, DEL_BUCKET, ENTRADA, ESTRUCTURA, INDICE, REGISTRO, es_copia, es_nota
-from .ordenar import anotar, guardar_entrada, ordenar_entrada, ordenar_pendientes, pendientes, rehacer_indice
+from .notas import DE_LA_LAPTOP, DEL_BUCKET, ESTRUCTURA, INDICE, REGISTRO, es_copia, es_nota
+from .ordenar import anotar, ordenar_pendientes, pendientes, rehacer_indice, tandas
 from .preguntar import responder
 from .voz import ErrorDeVoz, transcribir
 
@@ -91,51 +89,21 @@ def _anotar(config: Config, opciones: argparse.Namespace) -> None:
     if not texto.strip():
         raise ValueError('No hay nada que anotar. Ejemplo: uv run cerebro anotar "le presté 100 soles a Marco"')
     almacen = abrir(config)
-    if opciones.sin_ia:  # solo guardar: queda entero en la entrada y se ordena después con `ordenar`
+    if opciones.sin_ia:  # solo guardar: se ordena después con `ordenar`
         anotar(dataclasses.replace(config, ia="ninguna"), almacen, texto)
         _mostrar([], 0)
         return
-    tandas = _tandas(texto)
-    if len(tandas) == 1:
-        inicio = time.perf_counter()
-        _mostrar(anotar(config, almacen, texto), time.perf_counter() - inicio)
-        return
-    # Un texto largo se guarda primero, todo: la copia exacta en `archivos/` y
-    # una entrada por tanda. Después se ordena tanda por tanda. Si la IA se cae
-    # a la mitad, las tandas que faltan siguen ahí, pendientes, para `ordenar`.
-    print(f"Es un texto largo: lo ordeno en {len(tandas)} tandas de hasta {POR_TANDA} párrafos.")
-    ahora = datetime.now()
-    nombre = Path(opciones.archivo).name if opciones.archivo else "texto"
-    almacen.crear(f"{ENTRADA}/archivos/{ahora:%Y-%m-%d %H%M%S} {nombre}.md", texto)
-    entradas = [guardar_entrada(almacen, tanda, "texto", ahora) for tanda in tandas]
-    for numero, (entrada, tanda) in enumerate(zip(entradas, tandas), 1):
-        inicio = time.perf_counter()
-        try:
-            notas = ordenar_entrada(config, almacen, entrada, tanda, ahora, "texto")
-        except ErrorDeIA as error:
-            faltan = len(tandas) - numero + 1
-            raise ErrorDeIA(f"{error} Quedaron {faltan} tanda(s) guardadas sin ordenar. Cuando la IA responda: uv run cerebro ordenar") from error
-        _mostrar(notas, time.perf_counter() - inicio)
-
-
-POR_TANDA = 6
-
-
-def _tandas(texto: str) -> list[str]:
-    """Un texto largo, partido en tandas de pocos párrafos (los separa una
-    línea en blanco). Un modelo chico ordena bien seis párrafos y se confunde
-    con treinta: mejor varias preguntas cortas que una larga."""
-    parrafos = [parrafo.strip() for parrafo in re.split(r"\n\s*\n", texto) if parrafo.strip()]
-    return ["\n\n".join(parrafos[i : i + POR_TANDA]) for i in range(0, len(parrafos), POR_TANDA)] or [texto]
+    partes = len(tandas(texto))
+    if partes > 1:
+        print(f"Es un texto largo: lo ordeno en {partes} partes.")
+    anotar(config, almacen, texto, al_avanzar=_mostrar)
 
 
 def _escuchar(config: Config, opciones: argparse.Namespace) -> None:
     inicio = time.perf_counter()
     texto = transcribir(config, opciones.audio)
     print(f"Transcrito en {time.perf_counter() - inicio:.1f} s:\n  {texto}")
-    inicio = time.perf_counter()
-    notas = anotar(config, abrir(config), texto, medio="voz")
-    _mostrar(notas, time.perf_counter() - inicio)
+    anotar(config, abrir(config), texto, medio="voz", al_avanzar=_mostrar)
 
 
 def _preguntar(config: Config, opciones: argparse.Namespace) -> None:
@@ -244,11 +212,14 @@ def _ordenar(config: Config, opciones: argparse.Namespace) -> None:
         return
     print(f"{cuantas} entrada(s) pendientes en {almacen.describe()}.")
     inicio = time.perf_counter()
-    for clave, notas in ordenar_pendientes(config, almacen):
+    hechas, error = ordenar_pendientes(config, almacen)
+    for clave, notas in hechas:
         print(f"De: {clave}")
         for nota in notas:
             print(f"    {nota.clave}")
-    print(f"Ordenado en {time.perf_counter() - inicio:.1f} s.")
+    print(f"{len(hechas)} de {cuantas} ordenadas en {time.perf_counter() - inicio:.1f} s.")
+    if error:
+        raise ErrorDeIA(f"{error} Las demás siguen pendientes.")
 
 
 def _web(config: Config, opciones: argparse.Namespace) -> None:

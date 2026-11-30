@@ -160,7 +160,9 @@ uv run cerebro web --celular
 
 La terminal muestra un QR. Lo escaneas con el celular y la página se abre con
 la clave puesta. Mientras esté prendida, quien tenga la dirección y la clave
-puede entrar a tu cerebro; al apagarla dejan de servir.
+puede entrar a tu cerebro; al apagarla dejan de servir. A las 20 claves
+incorrectas la página deja de aceptar claves hasta que la apagues y la vuelvas
+a prender.
 
 ## 6. Verlo en Obsidian
 
@@ -219,7 +221,9 @@ un solo archivo, en `web/`. Empieza por `cerebro/ordenar.py`.
 El detalle de cómo funciona cada paso está en
 [docs/como-funciona.md](docs/como-funciona.md).
 
-Las pruebas no usan IA ni internet, y GitHub las corre en cada cambio:
+Las pruebas no usan IA ni internet. Corren las mismas reglas contra una
+carpeta, un bucket simulado y los dos a la vez, y GitHub las corre en cada
+cambio:
 
 ```
 uv run python -m unittest discover pruebas

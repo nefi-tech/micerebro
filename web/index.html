@@ -217,6 +217,7 @@
     caja.replaceChildren();
     if (datos.transcripcion) caja.append(nodo("p", "dicho", "Dijiste: " + datos.transcripcion));
     datos.notas.forEach((nota) => caja.append(tarjetaNota(nota)));
+    if (datos.aviso) { decir("estadoAnotar", datos.aviso, true); return; }
     if (!datos.ordenado) {
       decir("estadoAnotar", "Guardado en la entrada en " + datos.segundos + " s. Queda sin ordenar. Para ordenarlo: uv run cerebro ordenar");
       return;

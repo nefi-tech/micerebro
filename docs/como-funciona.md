@@ -131,8 +131,8 @@ los saltos de línea pueden cambiar; la copia exacta de lo que escribiste es la
 de `00-Entrada/`. Por eso no puede inventar ni
 «mejorar» nada. Si la IA no responde (Ollama apagado, por ejemplo), no se
 escribe ninguna nota: tu texto queda en `00-Entrada/`, pendiente, y
-`uv run cerebro ordenar` lo retoma. Lo que la IA no supo ubicar va a
-`05-Bandeja/`.
+`uv run cerebro ordenar` lo retoma. Si la IA responde algo que no sirve, se le
+pregunta una vez más; si insiste, el texto entero va a `05-Bandeja/`.
 
 ```markdown
 ---

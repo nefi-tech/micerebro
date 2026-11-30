@@ -82,6 +82,10 @@ class Carpeta:
         with CANDADO, open(destino, "a", encoding="utf-8", newline="\n") as archivo:
             archivo.write(texto)
 
+    def borrar(self, clave: str) -> None:
+        """Solo lo usa el espejo, para deshacer un archivo que él mismo acaba de crear."""
+        self._ruta(clave).unlink(missing_ok=True)
+
     def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None:
         destino = self._ruta(clave)
         destino.parent.mkdir(parents=True, exist_ok=True)
@@ -213,10 +217,12 @@ class Espejo:
         self.raiz = self.carpeta.raiz
         self.avisado = False
 
-    def _copiar(self, accion, clave: str) -> None:
+    def _al_bucket(self, accion):
+        """Hace algo en el bucket. Si no se puede, avisa una vez y sigue: lo de
+        la carpeta ya está a salvo. Devuelve lo que devuelva la acción, o None."""
         try:
-            accion()
-        except Exception as error:  # la nota ya está en la carpeta: no se pierde nada
+            return accion()
+        except Exception as error:
             if not self.avisado:
                 print(
                     f"Aviso: no pude copiar al bucket ({type(error).__name__}). Quedó en tu carpeta. "
@@ -224,27 +230,34 @@ class Espejo:
                     file=sys.stderr,
                 )
                 self.avisado = True
+            return None
 
     def leer(self, clave: str) -> str:
         return self.carpeta.leer(clave)
 
     def escribir(self, clave: str, texto: str) -> None:
         self.carpeta.escribir(clave, texto)
-        self._copiar(lambda: self.nube.escribir(clave, texto), clave)
+        self._al_bucket(lambda: self.nube.escribir(clave, texto))
 
     def crear(self, clave: str, texto: str) -> bool:
+        """Crea en los dos lados o en ninguno. Si ese nombre ya era de otra
+        cosa en el bucket (una captura que entró por el celular), no la pisa:
+        deshace lo de la carpeta y dice que no, para que se pruebe otro nombre."""
         if not self.carpeta.crear(clave, texto):
             return False
-        self._copiar(lambda: self.nube.escribir(clave, texto), clave)
-        return True
+        libre = self._al_bucket(lambda: self.nube.crear(clave, texto) or self.nube.leer(clave) == texto)
+        if libre is False:
+            self.carpeta.borrar(clave)
+            return False
+        return True  # se creó en los dos, o no hay internet y quedó en la carpeta
 
     def anadir(self, clave: str, texto: str) -> None:
         self.carpeta.anadir(clave, texto)
-        self._copiar(lambda: self.nube.escribir(clave, self.carpeta.leer(clave)), clave)
+        self._al_bucket(lambda: self.nube.anadir(clave, texto))  # añade allá: no reemplaza lo que allá hubiera
 
     def escribir_bytes(self, clave: str, datos: bytes, tipo: str = "") -> None:
         self.carpeta.escribir_bytes(clave, datos, tipo)
-        self._copiar(lambda: self.nube.escribir_bytes(clave, datos, tipo), clave)
+        self._al_bucket(lambda: self.nube.escribir_bytes(clave, datos, tipo))
 
     def listar(self, prefijo: str = "") -> list[str]:
         return self.carpeta.listar(prefijo)
@@ -254,6 +267,16 @@ class Espejo:
 
     def describe(self) -> str:
         return f"{self.carpeta.describe()} y {self.nube.describe()}"
+
+
+def crear_con_numero(almacen: Almacen, base: str, extension: str, texto: str) -> str:
+    """Crea `base + extension`. Si ese nombre ya está tomado prueba con
+    «base (2)», «base (3)»... Devuelve la clave que quedó. Es la única manera
+    en que el kit escribe algo nuevo: así nada nuevo pisa a nada viejo."""
+    clave, numero = f"{base}{extension}", 2
+    while not almacen.crear(clave, texto):
+        clave, numero = f"{base} ({numero}){extension}", numero + 1
+    return clave
 
 
 def abrir(config: Config) -> Almacen:

@@ -18,10 +18,11 @@ Pasos de `anotar`:
 from __future__ import annotations
 
 import re
+import time
 from datetime import datetime
 
 from . import ia
-from .almacen import Almacen
+from .almacen import Almacen, crear_con_numero
 from .buscar import parecidas, todas
 from .config import Config
 from .notas import (
@@ -119,9 +120,12 @@ def _cortes(propuestas: list[dict], total: int) -> list[dict]:
 
 
 def proponer(config: Config, texto: str, lugares: list[str], para: dict[str, str] | None = None) -> list[Nota]:
-    """Las notas que salen de un texto. Si el modelo no responde, avisa con un
-    `ErrorDeIA` y no escribe nada: la entrada queda pendiente para otro intento.
-    Si responde pero no ubica algo, eso va a la bandeja.
+    """Las notas que salen de un texto.
+
+    Si no hay modelo (apagado, sin internet), avisa con un `ErrorDeIA` y no
+    escribe nada: la entrada queda pendiente para otro intento. Si el modelo
+    responde cualquier cosa, se le pregunta una vez más; si insiste, el texto
+    entero va a la bandeja, para que una entrada rara no se quede trabada.
 
     `para` dice para qué es cada dominio («10-Finanzas»: «gastos, pagos...»):
     el modelo elige mejor la carpeta si sabe eso además del nombre."""
@@ -137,8 +141,14 @@ def proponer(config: Config, texto: str, lugares: list[str], para: dict[str, str
     numeradas = "\n".join(f"[{i}] {frase}" for i, frase in enumerate(partes, 1))
     lista = "\n".join(f"{i}. {descrita(lugar)}" for i, lugar in enumerate(lugares, 1))
     mensaje = f"CARPETAS:\n{lista or '(ninguna)'}\n\nTEXTO:\n{numeradas}"
-    respuesta = ia.extraer_json(ia.preguntar(config, REGLAS, mensaje, json=True))
-    propuestas = respuesta.get("notas", []) if isinstance(respuesta, dict) else respuesta
+    propuestas = []
+    for _ in range(2):
+        try:
+            respuesta = ia.extraer_json(ia.preguntar(config, REGLAS, mensaje, json=True))
+        except ia.RespuestaMala:
+            continue
+        propuestas = respuesta.get("notas", []) if isinstance(respuesta, dict) else respuesta
+        break
     notas = []
     for corte in _cortes(propuestas if isinstance(propuestas, list) else [], len(partes)):
         cuerpo = union.join(partes[corte["desde"] - 1 : corte["hasta"]])
@@ -157,40 +167,78 @@ def proponer(config: Config, texto: str, lugares: list[str], para: dict[str, str
     return notas
 
 
-def anotar(config: Config, almacen: Almacen, texto: str, *, medio: str = "texto") -> list[Nota]:
-    """Guarda una entrada y la convierte en notas. Devuelve las notas escritas.
+POR_TANDA = 6  # párrafos
+LETRAS_POR_TANDA = 3000
 
-    Con la IA apagada (`"ia": "ninguna"`) solo guarda la entrada: queda
-    pendiente y se ordena después con `ordenar_pendientes`, desde donde sí haya
-    un modelo (tu laptop, por ejemplo)."""
+
+def tandas(texto: str) -> list[str]:
+    """Un texto largo, en partes que un modelo chico puede ordenar bien.
+
+    Si viene en párrafos, de a seis. Si viene todo seguido (un audio de veinte
+    minutos transcrito), en grupos de frases de unas 3,000 letras: más que eso
+    y el modelo deja de leer el final sin avisar."""
+    parrafos = [parrafo.strip() for parrafo in re.split(r"\n\s*\n", texto) if parrafo.strip()]
+    if len(parrafos) > 1:
+        return ["\n\n".join(parrafos[i : i + POR_TANDA]) for i in range(0, len(parrafos), POR_TANDA)]
+    if len(texto) <= LETRAS_POR_TANDA:
+        return [texto]
+    grupos, actual = [], ""
+    for frase in pedazos(texto)[0]:
+        if actual and len(actual) + len(frase) > LETRAS_POR_TANDA:
+            grupos.append(actual)
+            actual = frase
+        else:
+            actual = f"{actual} {frase}".strip()
+    return [*grupos, actual] if actual else grupos
+
+
+def anotar(config: Config, almacen: Almacen, texto: str, *, medio: str = "texto", al_avanzar=None) -> list[Nota]:
+    """Guarda lo que entra y lo convierte en notas. Devuelve las notas escritas.
+
+    Es el único camino para anotar: lo usan la terminal, la página y la función
+    de AWS. Primero se guarda todo y después se ordena, así que si el modelo se
+    cae en cualquier momento nada se pierde: lo que falte queda pendiente y
+    `ordenar_pendientes` lo retoma.
+
+    Un texto corto es una entrada, idéntica a lo que escribiste. Uno largo se
+    guarda entero en `00-Entrada/archivos/` y además en una entrada por tanda.
+
+    Con la IA apagada (`"ia": "ninguna"`) solo guarda. `al_avanzar(notas,
+    segundos)` se llama al terminar cada tanda, para ir mostrando el avance."""
     if not texto.strip():
         return []
     ahora = datetime.now()
-    origen = guardar_entrada(almacen, texto, medio, ahora)
+    partes = tandas(texto)
+    if len(partes) == 1:
+        partes, entradas = [texto.strip()], [guardar_entrada(almacen, texto, medio, ahora)]
+    else:
+        crear_con_numero(almacen, f"{ENTRADA}/archivos/{ahora:%Y-%m-%d %H%M%S} {nombre_limpio(texto, 40)}", ".md", texto)
+        entradas = [guardar_entrada(almacen, parte, medio, ahora) for parte in partes]
     if config.ia == "ninguna":
         return []
-    try:
-        return ordenar_entrada(config, almacen, origen, texto.strip(), ahora, medio)
-    except ia.ErrorDeIA as error:
-        raise ia.ErrorDeIA(f"{error} {PENDIENTE}") from error
-
-
-PENDIENTE = "Tu texto quedó guardado en la entrada, sin ordenar. Cuando la IA responda: uv run cerebro ordenar"
+    notas: list[Nota] = []
+    for numero, (entrada, parte) in enumerate(zip(entradas, partes), 1):
+        inicio = time.perf_counter()
+        try:
+            nuevas = ordenar_entrada(config, almacen, entrada, parte, ahora, medio)
+        except ia.ErrorDeIA as error:
+            faltan = len(partes) - numero + 1
+            cuanto = "Tu texto quedó guardado" if len(partes) == 1 else f"Quedaron guardadas {faltan} de sus {len(partes)} partes"
+            raise ia.ErrorDeIA(f"{error} {cuanto} en la entrada, sin ordenar. Cuando la IA responda: uv run cerebro ordenar") from error
+        notas += nuevas
+        if al_avanzar:
+            al_avanzar(nuevas, time.perf_counter() - inicio)
+    return notas
 
 
 def guardar_entrada(almacen: Almacen, texto: str, medio: str, ahora: datetime) -> str:
     """Lo que entra a `00-Entrada/`, sin quitarle ni un espacio. Devuelve su clave.
 
-    Una captura nunca pisa a otra, ni aunque lleguen dos a la vez: se escribe
-    con `crear`, que solo escribe si el archivo no existía, y si ya había una
-    con ese nombre se prueba con un número."""
+    Una captura nunca pisa a otra, ni aunque lleguen dos a la vez."""
     base = f"{ENTRADA}/{ahora:%Y-%m-%d %H%M%S} {nombre_limpio(texto, 40)}"
     final = "" if texto.endswith("\n") else "\n"
     contenido = f"---\nfecha: {ahora:%Y-%m-%dT%H:%M:%S}\nmedio: {medio}\n---\n\n{texto}{final}"
-    origen, numero = f"{base}.md", 2
-    while not almacen.crear(origen, contenido):
-        origen, numero = f"{base} ({numero}).md", numero + 1
-    return origen
+    return crear_con_numero(almacen, base, ".md", contenido)
 
 
 def pendientes(almacen: Almacen) -> list[str]:
@@ -204,8 +252,11 @@ def pendientes(almacen: Almacen) -> list[str]:
     return [clave for clave in entradas if f"[[{clave.removesuffix('.md')}]]" not in registro]
 
 
-def ordenar_pendientes(config: Config, almacen: Almacen) -> list[tuple[str, list[Nota]]]:
-    """Ordena cada entrada pendiente, con la fecha en que entró."""
+def ordenar_pendientes(config: Config, almacen: Almacen) -> tuple[list[tuple[str, list[Nota]]], str]:
+    """Ordena cada entrada pendiente, con la fecha en que entró.
+
+    Devuelve lo que ordenó y, si tuvo que parar porque no hay modelo, el
+    mensaje de por qué (si no, un texto vacío). Lo que faltó sigue pendiente."""
     hechas = []
     for clave in pendientes(almacen):
         cabecera, _, texto = almacen.leer(clave).removeprefix("---").partition("\n---")
@@ -214,9 +265,12 @@ def ordenar_pendientes(config: Config, almacen: Almacen) -> list[tuple[str, list
             fecha = datetime.fromisoformat(datos.get("fecha", ""))
         except ValueError:
             fecha = datetime.now()
-        notas = ordenar_entrada(config, almacen, clave, texto.strip(), fecha, datos.get("medio", "texto"))
+        try:
+            notas = ordenar_entrada(config, almacen, clave, texto.strip(), fecha, datos.get("medio", "texto"))
+        except ia.ErrorDeIA as error:
+            return hechas, str(error)  # sin modelo, las demás fallarían igual
         hechas.append((clave, notas))
-    return hechas
+    return hechas, ""
 
 
 def ordenar_entrada(
@@ -231,10 +285,9 @@ def ordenar_entrada(
         nota.fecha = ahora
         nota.origen = origen
         nota.relacionadas = [parecida.clave for parecida in parecidas(existentes, nota)]
-        base, numero = nota.clave_nueva().removesuffix(".md"), 2
-        nota.clave = f"{base}.md"
-        while not almacen.crear(nota.clave, nota.markdown()):  # dos notas con el mismo título no se pisan
-            nota.clave, numero = f"{base} ({numero}).md", numero + 1
+        # El enlace de la nota a sí misma no existe, así que su texto no depende de su nombre:
+        # se puede armar una vez y probar nombres hasta que uno esté libre.
+        nota.clave = crear_con_numero(almacen, nota.clave_nueva().removesuffix(".md"), ".md", nota.markdown())
 
     linea = f"- {ahora:%Y-%m-%d %H:%M} | {medio} | [[{origen.removesuffix('.md')}]] | " + ", ".join(
         f"[[{nota.clave.removesuffix('.md')}]]" for nota in notas
