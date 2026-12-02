@@ -9,7 +9,6 @@
     ordenar                    ordena lo que se guardó sin IA
     estado                     qué está configurado y cuántas notas hay
     indice                     rehace el índice
-    subir / bajar              copia el cerebro entre tu carpeta y un bucket de S3
 
 Cada orden es una función de este archivo. Abajo, en `main`, está la lista que
 une el nombre de la orden con su función.
@@ -19,19 +18,17 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import hashlib
 import json
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import crear as creador
-from .almacen import S3, Almacen, Carpeta, abrir
+from .almacen import abrir
 from .buscar import todas
 from .config import ARCHIVO, Config, cargar
 from .ia import ErrorDeIA
-from .notas import DE_LA_LAPTOP, DEL_BUCKET, ESTRUCTURA, INDICE, REGISTRO, es_copia, es_nota
+from .notas import ESTRUCTURA, es_nota
 from .ordenar import anotar, ordenar_pendientes, pendientes, rehacer_indice, tandas
 from .preguntar import responder
 from .voz import ErrorDeVoz, transcribir
@@ -48,7 +45,7 @@ def _crear(config: Config, opciones: argparse.Namespace) -> None:
         config.guardar()
     print(f"\nListo: tu cerebro está en {almacen.describe()}.\n")
     print(creador.arbol(datos["dominios"]))
-    guardada = f"{config.ruta}/{ESTRUCTURA}" if config.almacen == "carpeta" else ESTRUCTURA
+    guardada = f"{config.ruta}/{ESTRUCTURA}"
     print(f"\nTus respuestas quedaron guardadas en {guardada}")
     print(f"Para cambiar tus carpetas, edita ese archivo y corre: uv run cerebro crear --respuestas {guardada}")
     print('\nPrueba:  uv run cerebro anotar "lo primero que se te venga a la cabeza"')
@@ -129,77 +126,11 @@ def _chat(config: Config, opciones: argparse.Namespace) -> None:
             print(f"  {error}")
 
 
-def _unir_registros(aqui: str, llega: str) -> str:
-    """El registro solo crece: se queda lo que había y se añade lo que falta."""
-    lineas = aqui.rstrip("\n").splitlines()
-    vistas = set(lineas)
-    lineas += [linea for linea in llega.splitlines() if linea.strip() and linea not in vistas]
-    return "\n".join(lineas) + "\n"
-
-
-def copiar(origen: Almacen, destino: Almacen, marca: str) -> tuple[int, list[str]]:
-    """Copia al destino lo que le falta. No borra y no pisa.
-
-    Si un archivo está en los dos lados y dice cosas distintas, el del destino
-    se queda como está y el que llega se guarda al lado, con `marca` en el
-    nombre («nota (del bucket 3fa9c1).md»): tú decides con cuál te quedas. Devuelve
-    cuántos copió y cuáles chocaron.
-    """
-    en_destino = set(destino.listar())
-    textos = [c for c in origen.listar() if c.endswith((".md", ".json")) and c != INDICE]
-
-    def uno(clave: str) -> tuple[int, str]:
-        contenido = origen.leer(clave)
-        if clave not in en_destino:
-            destino.escribir(clave, contenido)
-            return 1, ""
-        actual = destino.leer(clave)
-        if actual == contenido:
-            return 0, ""
-        if clave == REGISTRO:
-            destino.escribir(clave, _unir_registros(actual, contenido))
-            return 1, ""
-        if es_copia(clave):
-            return 0, ""
-        # La huella va en el nombre: otra versión distinta deja otra copia, y la misma no se repite.
-        huella = hashlib.sha256(contenido.encode("utf-8")).hexdigest()[:6]
-        nombre, punto, extension = clave.rpartition(".")
-        destino.crear(f"{nombre} ({marca} {huella}){punto}{extension}", contenido)
-        return 0, clave
-
-    with ThreadPoolExecutor(max_workers=16) as hilos:
-        resultados = list(hilos.map(uno, textos))
-    rehacer_indice(destino)  # el índice es una vista: se rehace con lo que quedó
-    return sum(copiados for copiados, _ in resultados), sorted(choque for _, choque in resultados if choque)
-
-
-def _avisar_choques(choques: list[str], marca: str) -> None:
-    if not choques:
-        return
-    print(f"\n{len(choques)} archivo(s) están distintos en los dos lados. No pisé ninguno:")
-    for clave in choques:
-        print(f"  {clave}")
-    print(f"El que llegó quedó al lado, con «{marca}» en el nombre. Compara, quédate con uno y borra el otro.")
-
-
-def _subir(config: Config, opciones: argparse.Namespace) -> None:
-    copiadas, choques = copiar(Carpeta(config.ruta), S3(config), DE_LA_LAPTOP)
-    print(f"{copiadas} archivo(s) subidos de {config.ruta} a s3://{config.bucket}")
-    _avisar_choques(choques, DE_LA_LAPTOP)
-
-
-def _bajar(config: Config, opciones: argparse.Namespace) -> None:
-    copiadas, choques = copiar(S3(config), Carpeta(config.ruta), DEL_BUCKET)
-    print(f"{copiadas} archivo(s) bajados de s3://{config.bucket} a {config.ruta}")
-    _avisar_choques(choques, DEL_BUCKET)
-
-
 def _estado(config: Config, opciones: argparse.Namespace) -> None:
     almacen = abrir(config)
     notas = [clave for clave in almacen.listar() if es_nota(clave)]
     print(f"Almacén:  {almacen.describe()}")
     print(f"IA:       {config.ia} ({config.modelo_efectivo})")
-    print(f"Voz:      {config.voz}")
     print(f"Notas:    {len(notas)}")
     print(f"Sin ordenar: {len(pendientes(almacen))}")
 
@@ -266,15 +197,13 @@ def main(argumentos: list[str] | None = None) -> int:
     orden.set_defaults(funcion=_web)
 
     ordenes.add_parser("ordenar", help="ordena lo que entró con la IA apagada").set_defaults(funcion=_ordenar)
-    ordenes.add_parser("subir", help="copia tu carpeta a tu bucket").set_defaults(funcion=_subir)
-    ordenes.add_parser("bajar", help="copia tu bucket a tu carpeta").set_defaults(funcion=_bajar)
     ordenes.add_parser("estado", help="qué está configurado").set_defaults(funcion=_estado)
     ordenes.add_parser("indice", help="rehace el índice").set_defaults(funcion=_indice)
 
     opciones = analizador.parse_args(argumentos)
     try:
         config = cargar()
-        if opciones.orden not in ("crear", "bajar"):
+        if opciones.orden != "crear":
             _exige_cerebro(config)
         opciones.funcion(config, opciones)
     except (ErrorDeIA, ErrorDeVoz, ValueError, FileNotFoundError) as error:

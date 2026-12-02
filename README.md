@@ -9,15 +9,7 @@ modelo abierto que corre en tu máquina con Ollama: no cuesta nada y funciona
 sin internet. Y solo ordena: el texto de cada nota sale de tus palabras, no de
 la IA.
 
-## Los tres modos
-
-| Modo | Dónde están tus notas | Quién ordena | Cuesta | Manual |
-|---|---|---|---|---|
-| Local | Una carpeta en tu laptop | Un modelo en tu laptop | Nada | Este archivo |
-| Híbrido | Tu carpeta y un bucket de S3 tuyo | El modelo de tu laptop | Centavos al mes | [hibrido/README.md](hibrido/README.md) |
-| Todo en AWS | Un bucket de S3 tuyo | Amazon Bedrock | Cerca de 2 dólares al mes con uso diario | [aws/README.md](aws/README.md) |
-
-Empieza por el local. Los otros dos se suman después.
+No necesitas cuenta en ninguna nube ni tarjeta de crédito.
 
 ## 1. Instalar
 
@@ -53,7 +45,7 @@ El modelo pesa 3.3 GB y se baja una sola vez. Todas las órdenes de este manual
 se corren desde la carpeta `micerebro`.
 
 Con eso basta para anotar y preguntar: el programa usa solo lo que trae
-Python. La voz, el QR para el celular y la nube necesitan librerías aparte. El
+Python. La voz y el QR para el celular necesitan librerías aparte. El
 día que las quieras, instálalas todas juntas:
 
 ```
@@ -201,7 +193,6 @@ el de Luis; en la raíz, el tuyo.
 | `uv run cerebro web` | La página. Para el celular: `--celular` |
 | `uv run cerebro ordenar` | Ordena lo que se guardó sin IA |
 | `uv run cerebro estado` | Dónde está tu cerebro, qué IA usa y cuántas notas hay |
-| `uv run cerebro subir` y `bajar` | Copian entre tu carpeta y tu bucket (modo híbrido) |
 
 ## Si algo falla
 
@@ -215,15 +206,13 @@ el de Luis; en la raíz, el tuyo.
 
 ## Para leer el código
 
-Son unas 2,000 líneas de Python sin frameworks, en `cerebro/`, y una página de
+Son unas 1,900 líneas de Python sin frameworks, en `cerebro/`, y una página de
 un solo archivo, en `web/`. Empieza por `cerebro/ordenar.py`.
 
 El detalle de cómo funciona cada paso está en
 [docs/como-funciona.md](docs/como-funciona.md).
 
-Las pruebas no usan IA ni internet. Corren las mismas reglas contra una
-carpeta, un bucket simulado y los dos a la vez, y GitHub las corre en cada
-cambio:
+Las pruebas no usan IA ni internet, y GitHub las corre en cada cambio:
 
 ```
 uv run python -m unittest discover pruebas

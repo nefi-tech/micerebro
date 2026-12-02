@@ -1,31 +1,15 @@
-"""De audio a texto.
+"""De audio a texto, con el modelo Whisper en tu laptop.
 
-- `whisper`: el modelo Whisper en tu laptop, con la librería faster-whisper
-  (`uv sync --all-extras`). Gratis y privado. La primera vez descarga el
-  modelo.
-- `transcribe`: Amazon Transcribe. El audio se sube a tu bucket, Transcribe lo
-  lee de ahí y deja el resultado en el mismo bucket. Se paga por minuto de audio.
-
-Las dos devuelven lo mismo: el texto de lo que dijiste.
+Usa la librería faster-whisper (`uv sync --all-extras`). Es gratis y el audio
+no sale de tu máquina. La primera vez descarga el modelo.
 """
 
 from __future__ import annotations
 
 import functools
-import json
-import time
-import uuid
 from pathlib import Path
 
-from .almacen import cliente_aws
 from .config import Config
-from .notas import ENTRADA
-
-FORMATOS = {
-    ".mp3": "mp3", ".mp4": "mp4", ".m4a": "m4a", ".wav": "wav",
-    ".flac": "flac", ".ogg": "ogg", ".webm": "webm", ".amr": "amr",
-}  # fmt: skip
-IDIOMAS = {"es": "es-US", "en": "en-US", "pt": "pt-BR"}
 
 
 class ErrorDeVoz(Exception):
@@ -67,54 +51,12 @@ def _muestras(ruta: Path):
     return numpy.frombuffer(crudo, dtype=numpy.float32)
 
 
-def transcribir_en_s3(config: Config, bucket: str, clave: str, espera: int = 300) -> str:
-    """Transcribe con Amazon Transcribe un audio que ya está en el bucket."""
-
-    formato = FORMATOS.get(Path(clave).suffix.lower())
-    if not formato:
-        raise ErrorDeVoz(f"Transcribe no acepta este formato: {Path(clave).suffix}")
-    transcribe = cliente_aws(config, "transcribe")
-    trabajo = f"cerebro-{uuid.uuid4().hex[:16]}"
-    salida = f"{ENTRADA}/transcripciones/{trabajo}.json"
-    transcribe.start_transcription_job(
-        TranscriptionJobName=trabajo,
-        Media={"MediaFileUri": f"s3://{bucket}/{clave}"},
-        MediaFormat=formato,
-        LanguageCode=IDIOMAS.get(config.idioma, "es-US"),
-        OutputBucketName=bucket,
-        OutputKey=salida,
-    )
-    limite = time.monotonic() + espera
-    while time.monotonic() < limite:
-        estado = transcribe.get_transcription_job(TranscriptionJobName=trabajo)["TranscriptionJob"]
-        if estado["TranscriptionJobStatus"] == "COMPLETED":
-            objeto = cliente_aws(config, "s3").get_object(Bucket=bucket, Key=salida)
-            datos = json.loads(objeto["Body"].read())
-            return str(datos["results"]["transcripts"][0]["transcript"]).strip()
-        if estado["TranscriptionJobStatus"] == "FAILED":
-            raise ErrorDeVoz(f"Transcribe falló: {estado.get('FailureReason', 'sin detalle')}")
-        time.sleep(2)
-    raise ErrorDeVoz("Transcribe tardó más de lo esperado.")
-
-
-def _transcribe(config: Config, ruta: Path) -> str:
-
-    if not config.bucket:
-        raise ErrorDeVoz("Amazon Transcribe lee el audio desde S3: falta `bucket` en la configuración.")
-    clave = f"{ENTRADA}/audio/{time.strftime('%Y-%m-%d %H%M%S')}{ruta.suffix.lower()}"
-    cliente_aws(config, "s3").upload_file(str(ruta), config.bucket, clave)
-    return transcribir_en_s3(config, config.bucket, clave)
-
-
 def transcribir(config: Config, ruta: str) -> str:
-    """El texto de un archivo de audio, con el motor configurado."""
+    """El texto de un archivo de audio."""
     archivo = Path(ruta)
     if not archivo.is_file():
         raise ErrorDeVoz(f"No encuentro el audio: {ruta}")
-    motor = {"whisper": _whisper, "transcribe": _transcribe}.get(config.voz)
-    if motor is None:
-        raise ErrorDeVoz(f"No conozco el motor de voz «{config.voz}». Usa: whisper o transcribe.")
-    texto = motor(config, archivo)
+    texto = _whisper(config, archivo)
     if not texto:
         raise ErrorDeVoz("El audio no tiene voz que se entienda.")
     return texto

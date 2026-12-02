@@ -288,9 +288,8 @@
     const parar = espera("estadoAnotar", conIa() ? "Transcribiendo y ordenando..." : "Transcribiendo...");
     try {
       const subida = await llamar({ accion: "subida", tipo: audio.type });
-      // En tu laptop el audio va al mismo programa y lleva la clave. En AWS va directo a S3, con un enlace firmado.
-      const cabeceras = { "content-type": subida.tipo };
-      if (subida.enlace.startsWith("/")) cabeceras["x-clave"] = clave;
+      // El audio va al mismo programa, con la clave (vacía si la página no está abierta al celular).
+      const cabeceras = { "content-type": subida.tipo, "x-clave": clave };
       const puesto = await fetch(subida.enlace, { method: "PUT", headers: cabeceras, body: audio });
       if (!puesto.ok) throw new Error("No se pudo guardar el audio (" + puesto.status + ").");
       const datos = await llamar({ accion: "audio", clave: subida.clave, con_ia: conIa() });
@@ -357,7 +356,7 @@
       localStorage.setItem("cerebro-clave", clave);
       $("puerta").hidden = true;
       $("app").hidden = false;
-      const corto = estado.almacen.replace("el bucket ", "").split(/[\\/]/).pop();
+      const corto = estado.almacen.split(/[\\/]/).pop();
       $("donde").textContent = corto;
       $("donde").title = estado.almacen;
       $("salir").hidden = !clave;

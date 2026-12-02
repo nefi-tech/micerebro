@@ -1,19 +1,14 @@
 """Quién ordena y quién responde: el modelo de lenguaje.
 
-Tres maneras de llamar a un modelo, con la misma función de entrada:
+Todo el programa le habla al modelo con una sola función:
 
     preguntar(config, sistema, mensaje, json=False) -> texto
 
-- `ollama`: un modelo abierto en tu laptop (https://ollama.com). Gratis y sin
-  internet. También sirve para cualquier servicio que hable el mismo idioma que
-  Ollama (por ejemplo, una GPU alquilada por segundos): se cambia `ia_url` y,
-  si pide clave, CEREBRO_IA_TOKEN.
-- `bedrock`: un modelo de Amazon Bedrock. No hay clave que guardar: usa tu
-  perfil de AWS o el rol de la función Lambda.
-- `claude`: la API de Anthropic directa, con ANTHROPIC_API_KEY.
-
-Los tres reciben lo mismo (un texto de «sistema» con las reglas y un mensaje)
-y devuelven un texto. Cambia a dónde se manda y cómo se paga.
+Recibe un texto de «sistema» con las reglas y un mensaje, y devuelve un texto.
+Por dentro le habla a Ollama (https://ollama.com), que corre un modelo abierto
+en tu laptop: gratis y sin internet. También sirve para cualquier servicio que
+hable el mismo idioma que Ollama: se cambia `ia_url` y, si pide clave,
+CEREBRO_IA_TOKEN.
 """
 
 from __future__ import annotations
@@ -24,7 +19,6 @@ import urllib.error
 import urllib.request
 from typing import Any
 
-from .almacen import cliente_aws
 from .config import Config
 
 SEGUNDOS = 600  # un modelo que estaba apagado puede tardar en despertar
@@ -83,59 +77,7 @@ def _ollama(config: Config, sistema: str, mensaje: str, json: bool) -> str:
     return str(datos.get("message", {}).get("content", ""))
 
 
-def _bedrock(config: Config, sistema: str, mensaje: str, json: bool) -> str:
-    cliente = cliente_aws(config, "bedrock-runtime")
-    try:
-        respuesta = cliente.converse(
-            modelId=config.modelo_efectivo,
-            system=[{"text": sistema}],
-            messages=[{"role": "user", "content": [{"text": mensaje}]}],
-            inferenceConfig={"maxTokens": 4096, "temperature": 0},
-        )
-    except Exception as error:
-        codigo = getattr(error, "response", {}).get("Error", {}).get("Code", type(error).__name__)
-        pista = (
-            "la cuenta todavía no tiene cuota para este modelo: se pide con un caso a AWS Support (aumento de cuota de Bedrock)."
-            if codigo == "ThrottlingException"
-            else str(error)[:200]
-        )
-        raise ErrorDeIA(f"Bedrock no respondió con {config.modelo_efectivo} ({codigo}): {pista}") from error
-    # Algunos modelos devuelven primero un bloque de razonamiento: nos quedamos con el texto.
-    return "".join(bloque.get("text", "") for bloque in respuesta["output"]["message"]["content"])
-
-
-def _claude(config: Config, sistema: str, mensaje: str, json: bool) -> str:
-    """La API de Anthropic con su librería oficial (`uv sync --all-extras`).
-    La clave se lee sola de la variable ANTHROPIC_API_KEY."""
-    try:
-        import anthropic
-    except ImportError as error:
-        raise ErrorDeIA("Falta la librería: uv sync --all-extras") from error
-    try:
-        respuesta = anthropic.Anthropic().beta.messages.create(
-            model=config.modelo_efectivo,
-            max_tokens=16000,
-            system=sistema,
-            messages=[{"role": "user", "content": mensaje}],
-            output_config={"effort": "low"},  # ordenar notas no necesita pensar mucho: más rápido y barato
-            # Si el modelo declina por una política, la API reintenta sola con otro modelo.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
-        )
-    except anthropic.AuthenticationError as error:
-        raise ErrorDeIA("La clave de Anthropic no es válida: revisa ANTHROPIC_API_KEY.") from error
-    except anthropic.RateLimitError as error:
-        raise ErrorDeIA("Anthropic pide esperar: demasiadas llamadas seguidas.") from error
-    except anthropic.APIStatusError as error:
-        raise ErrorDeIA(f"Anthropic respondió con un error {error.status_code}: {error.message}") from error
-    except anthropic.APIConnectionError as error:
-        raise ErrorDeIA("No pude conectar con Anthropic: revisa tu internet.") from error
-    if respuesta.stop_reason == "refusal":
-        raise ErrorDeIA("El modelo declinó responder a este texto.")
-    return "".join(bloque.text for bloque in respuesta.content if bloque.type == "text")
-
-
-MOTORES = {"ollama": _ollama, "bedrock": _bedrock, "claude": _claude}
+MOTORES = {"ollama": _ollama}
 
 
 def preguntar(config: Config, sistema: str, mensaje: str, *, json: bool = False) -> str:

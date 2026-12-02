@@ -2,13 +2,10 @@
 
     uv run python -m unittest discover pruebas
 
-No usan IA ni internet. Las mismas pruebas corren contra los tres almacenes:
-una carpeta, un bucket (de mentira, en memoria) y los dos a la vez (híbrido).
-Así una protección que existe en uno no puede faltar en otro.
+No usan IA ni internet: el modelo se reemplaza por uno de mentira que responde
+lo que cada prueba necesita, también que está apagado o que dice cualquier cosa.
 """
 
-import hashlib
-import io
 import tempfile
 import threading
 import unittest
@@ -16,12 +13,10 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from unittest import mock
 
-from cerebro import almacen as almacenes
 from cerebro import crear, ia
-from cerebro.almacen import S3, Carpeta, Espejo
-from cerebro.cli import copiar
+from cerebro.almacen import Carpeta
 from cerebro.config import Config
-from cerebro.notas import BANDEJA, DEL_BUCKET, ENTRADA, INDICE, REGISTRO, es_copia, es_nota
+from cerebro.notas import BANDEJA, ENTRADA, REGISTRO, es_nota
 from cerebro.ordenar import anotar, guardar_entrada, ordenar_pendientes, pendientes
 from cerebro.preguntar import _lo_que_toca
 from cerebro.servidor import Cerebro
@@ -32,69 +27,8 @@ UNA_NOTA = '{"notas": [{"titulo": "Avance de la tesis", "desde": 1, "hasta": 99,
 LARGO = "\n\n".join(f"Párrafo {i}: hoy avancé con la parte {i} de la tesis." for i in range(1, 15))  # 3 tandas
 
 
-# --- Un S3 de mentira, que se porta como el de verdad en lo que el kit usa ----
-
-
-class ErrorDeS3(Exception):
-    def __init__(self, codigo: str) -> None:
-        super().__init__(codigo)
-        self.response = {"Error": {"Code": codigo}}
-
-
-class S3DeMentira:
-    def __init__(self) -> None:
-        self.objetos: dict[str, bytes] = {}
-        self.candado = threading.Lock()
-        self.caido = False
-
-    def _vivo(self) -> None:
-        if self.caido:
-            raise ConnectionError("sin internet")
-
-    def put_object(self, Bucket, Key, Body, ContentType="", IfNoneMatch=None, IfMatch=None):
-        self._vivo()
-        with self.candado:
-            actual = self.objetos.get(Key)
-            if IfNoneMatch == "*" and actual is not None:
-                raise ErrorDeS3("PreconditionFailed")
-            if IfMatch is not None and (actual is None or hashlib.md5(actual).hexdigest() != IfMatch):
-                raise ErrorDeS3("PreconditionFailed")
-            self.objetos[Key] = Body
-
-    def get_object(self, Bucket, Key):
-        self._vivo()
-        with self.candado:
-            if Key not in self.objetos:
-                raise ErrorDeS3("NoSuchKey")
-            cuerpo = self.objetos[Key]
-        return {"Body": io.BytesIO(cuerpo), "ETag": hashlib.md5(cuerpo).hexdigest()}
-
-    def list_objects_v2(self, Bucket, Prefix="", MaxKeys=1000):
-        self._vivo()
-        with self.candado:
-            return {"Contents": [{"Key": clave} for clave in sorted(self.objetos) if clave.startswith(Prefix)]}
-
-    def get_paginator(self, nombre):
-        return mock.Mock(paginate=lambda Bucket, Prefix="": [self.list_objects_v2(Bucket, Prefix)])
-
-
-def bucket(servicio: S3DeMentira | None = None) -> S3:
-    servicio = servicio or S3DeMentira()
-    with mock.patch.object(almacenes, "cliente_aws", lambda config, nombre: servicio):
-        return S3(Config(bucket="de-mentira"))
-
-
 def carpeta() -> Carpeta:
     return Carpeta(tempfile.mkdtemp())
-
-
-def espejo(servicio: S3DeMentira | None = None) -> Espejo:
-    servicio = servicio or S3DeMentira()
-    with mock.patch.object(almacenes, "cliente_aws", lambda config, nombre: servicio):
-        return Espejo(Config(ruta=tempfile.mkdtemp(), bucket="de-mentira"))
-
-
-# --- Modelos de mentira -------------------------------------------------------
 
 
 def modelo_bueno(config, sistema, mensaje, json=False):
@@ -141,7 +75,7 @@ def entradas_de(almacen) -> list[str]:
 
 
 class Comun:
-    """Las reglas. Cada almacén las hereda más abajo."""
+    """Las reglas. La carpeta las hereda más abajo."""
 
     def nuevo(self):
         raise NotImplementedError
@@ -290,7 +224,7 @@ class Comun:
 
     def test_la_pagina_sin_modelo_guarda_y_avisa_igual_que_la_terminal(self):
         almacen = self.armado()
-        pagina = Cerebro.__new__(Cerebro)  # sin abrir carpeta ni bucket: se le pone el almacén de la prueba
+        pagina = Cerebro.__new__(Cerebro)  # sin abrir una carpeta: se le pone el almacén de la prueba
         pagina.almacen, pagina.con_ia, pagina.sin_ia, pagina.hay_ia = almacen, CON_IA, SIN_IA, True
         with con(modelo_caido):
             respuesta = pagina.nota({"texto": "Terminé el capítulo dos.", "con_ia": True})
@@ -308,118 +242,6 @@ class EnCarpeta(Comun, unittest.TestCase):
         for clave in ("../fuera.md", "10-Estudio/../../fuera.md", "/etc/fuera.md", "C:/fuera.md", ""):
             with self.assertRaises(ValueError):
                 almacen.escribir(clave, "x")
-
-
-class EnBucket(Comun, unittest.TestCase):
-    def nuevo(self):
-        return bucket()
-
-
-class EnHibrido(Comun, unittest.TestCase):
-    def nuevo(self):
-        return espejo()
-
-    def test_lo_que_se_anota_queda_en_los_dos_lados(self):
-        servicio = S3DeMentira()
-        almacen = espejo(servicio)
-        clave = guardar_entrada(almacen, "Le presté 100 soles a Marco.", "texto", AHORA)
-        self.assertEqual(servicio.objetos[clave].decode("utf-8"), almacen.carpeta.leer(clave))
-
-    def test_no_pisa_una_captura_que_ya_estaba_en_el_bucket(self):
-        servicio = S3DeMentira()
-        almacen = espejo(servicio)
-        del_celular = guardar_entrada(bucket(servicio), "Le presté 100 soles a Marco.", "voz", AHORA)
-        antes = servicio.objetos[del_celular]
-        de_la_laptop = guardar_entrada(almacen, "Le presté 100 soles a Marco.", "texto", AHORA)
-        self.assertNotEqual(del_celular, de_la_laptop)
-        self.assertEqual(servicio.objetos[del_celular], antes)
-        self.assertIn(de_la_laptop, servicio.objetos)
-        self.assertFalse(almacen.carpeta.existe(del_celular))
-
-    def test_no_pierde_lineas_del_registro_que_solo_estaban_en_el_bucket(self):
-        servicio = S3DeMentira()
-        almacen = espejo(servicio)
-        almacen.anadir(REGISTRO, "- de la laptop, primera\n")
-        bucket(servicio).anadir(REGISTRO, "- del celular\n")
-        almacen.anadir(REGISTRO, "- de la laptop, segunda\n")
-        remoto = servicio.objetos[REGISTRO].decode("utf-8")
-        for linea in ("- de la laptop, primera", "- del celular", "- de la laptop, segunda"):
-            self.assertEqual(remoto.count(linea), 1)
-
-    def test_sin_internet_la_nota_queda_en_la_carpeta(self):
-        servicio = S3DeMentira()
-        almacen = espejo(servicio)
-        servicio.caido = True
-        with mock.patch("sys.stderr", io.StringIO()):
-            clave = guardar_entrada(almacen, "Le presté 100 soles a Marco.", "texto", AHORA)
-            almacen.anadir(REGISTRO, "- una línea\n")
-        self.assertTrue(almacen.carpeta.existe(clave))
-        self.assertEqual(servicio.objetos, {})
-
-
-# --- Copiar entre la laptop y el bucket (subir y bajar) ----------------------
-
-
-class Copiar(unittest.TestCase):
-    def test_copia_lo_que_falta(self):
-        nube, laptop = bucket(), carpeta()
-        nube.escribir("10-Estudio/nota.md", "del bucket")
-        self.assertEqual(copiar(nube, laptop, DEL_BUCKET), (1, []))
-        self.assertEqual(laptop.leer("10-Estudio/nota.md"), "del bucket")
-
-    def test_no_pisa_lo_que_cambiaste_en_la_laptop(self):
-        nube, laptop = bucket(), carpeta()
-        nube.escribir("10-Estudio/nota.md", "versión vieja del bucket")
-        laptop.escribir("10-Estudio/nota.md", "mi edición de hoy")
-        _, choques = copiar(nube, laptop, DEL_BUCKET)
-        self.assertEqual(choques, ["10-Estudio/nota.md"])
-        self.assertEqual(laptop.leer("10-Estudio/nota.md"), "mi edición de hoy")
-        (copia,) = [clave for clave in laptop.listar() if es_copia(clave)]
-        self.assertEqual(laptop.leer(copia), "versión vieja del bucket")
-
-    def test_tampoco_pisa_en_el_bucket_al_subir(self):
-        nube, laptop = bucket(), carpeta()
-        nube.escribir("nota.md", "la del bucket")
-        laptop.escribir("nota.md", "la de la laptop")
-        copiar(laptop, nube, "de la laptop")
-        self.assertEqual(nube.leer("nota.md"), "la del bucket")
-        self.assertEqual(sum(1 for clave in nube.listar() if es_copia(clave)), 1)
-
-    def test_repetir_la_copia_no_multiplica_los_choques(self):
-        nube, laptop = bucket(), carpeta()
-        nube.escribir("nota.md", "una")
-        laptop.escribir("nota.md", "otra")
-        copiar(nube, laptop, DEL_BUCKET)
-        copiar(nube, laptop, DEL_BUCKET)
-        self.assertEqual(len([clave for clave in laptop.listar() if clave != INDICE]), 2)
-
-    def test_dos_versiones_distintas_del_bucket_dejan_dos_copias(self):
-        nube, laptop = bucket(), carpeta()
-        laptop.escribir("nota.md", "la mía")
-        nube.escribir("nota.md", "primera del bucket")
-        copiar(nube, laptop, DEL_BUCKET)
-        nube.escribir("nota.md", "segunda del bucket")
-        copiar(nube, laptop, DEL_BUCKET)
-        copias = sorted(laptop.leer(clave) for clave in laptop.listar() if es_copia(clave))
-        self.assertEqual(copias, ["primera del bucket", "segunda del bucket"])
-        self.assertEqual(laptop.leer("nota.md"), "la mía")
-
-    def test_el_registro_se_une_y_no_pierde_lineas(self):
-        nube, laptop = bucket(), carpeta()
-        nube.escribir(REGISTRO, "# Registro\n\n- entró A\n- entró B\n")
-        laptop.escribir(REGISTRO, "# Registro\n\n- entró A\n- entró C\n")
-        _, choques = copiar(nube, laptop, DEL_BUCKET)
-        self.assertEqual(choques, [])
-        for linea in ("- entró A", "- entró B", "- entró C"):
-            self.assertEqual(laptop.leer(REGISTRO).count(linea), 1)
-
-    def test_la_copia_de_un_choque_no_queda_como_entrada_por_ordenar(self):
-        almacen = carpeta()
-        almacen.escribir(f"{ENTRADA}/2026-11-28 100000 algo ({DEL_BUCKET} 3fa9c1).md", "x")
-        self.assertEqual(pendientes(almacen), [])
-
-
-# --- Lo que lee el modelo al responder una pregunta --------------------------
 
 
 class LoQueLeeElModelo(unittest.TestCase):

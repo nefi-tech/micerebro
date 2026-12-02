@@ -33,8 +33,7 @@ def palabras(texto: str) -> list[str]:
 
 
 def todas(almacen: Almacen) -> list[Nota]:
-    """Todas las notas del cerebro. Se leen varias a la vez: en S3 cada lectura
-    es un viaje por la red."""
+    """Todas las notas del cerebro, leídas varias a la vez."""
     claves = [clave for clave in almacen.listar() if es_nota(clave)]
     with ThreadPoolExecutor(max_workers=16) as hilos:
         contenidos = list(hilos.map(almacen.leer, claves))

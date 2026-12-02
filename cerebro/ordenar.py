@@ -32,7 +32,6 @@ from .notas import (
     REGISTRO,
     Nota,
     carpetas,
-    es_copia,
     es_nota,
     estructura,
     nombre_limpio,
@@ -195,8 +194,7 @@ def tandas(texto: str) -> list[str]:
 def anotar(config: Config, almacen: Almacen, texto: str, *, medio: str = "texto", al_avanzar=None) -> list[Nota]:
     """Guarda lo que entra y lo convierte en notas. Devuelve las notas escritas.
 
-    Es el único camino para anotar: lo usan la terminal, la página y la función
-    de AWS. Primero se guarda todo y después se ordena, así que si el modelo se
+    Es el único camino para anotar: lo usan la terminal y la página. Primero se guarda todo y después se ordena, así que si el modelo se
     cae en cualquier momento nada se pierde: lo que falte queda pendiente y
     `ordenar_pendientes` lo retoma.
 
@@ -247,7 +245,7 @@ def pendientes(almacen: Almacen) -> list[str]:
     entradas = [
         c
         for c in almacen.listar(f"{ENTRADA}/")
-        if c.endswith(".md") and c.count("/") == 1 and not es_copia(c)
+        if c.endswith(".md") and c.count("/") == 1
     ]
     return [clave for clave in entradas if f"[[{clave.removesuffix('.md')}]]" not in registro]
 

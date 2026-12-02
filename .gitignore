@@ -11,6 +11,3 @@ __pycache__/
 # El cerebro de Luis se arma con: uv run python luis/generar.py
 luis/cerebro-de-luis/
 .obsidian/
-
-# Lo que arma aws/empaquetar.py para subir a mano
-aws/salida/

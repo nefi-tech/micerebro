@@ -14,9 +14,6 @@ un buen orden para leerlas:
     config.py      la configuración (cerebro.json)
     cli.py         las órdenes de la terminal
     servidor.py    la página web
-
-`ia.py`, `voz.py` y `almacen.py` también saben hablar con servicios de AWS
-(Bedrock, Transcribe, S3). En modo local no se usan.
 """
 
 __version__ = "0.1.0"

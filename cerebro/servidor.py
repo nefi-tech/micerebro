@@ -77,8 +77,6 @@ class Cerebro:
     def __init__(self, config: Config, clave: str = "") -> None:
         self.clave = clave  # vacía en tu laptop; con valor cuando se abre al celular
         self.fallos = 0  # cuántas claves malas llegaron
-        if config.almacen not in ("carpeta", "hibrido"):
-            raise ValueError('La página de tu laptop necesita tu carpeta: pon "almacen": "carpeta" o "hibrido" en cerebro.json.')
         self.con_ia = config
         self.sin_ia = dataclasses.replace(config, ia="ninguna")
         self.hay_ia = config.ia != "ninguna"
@@ -136,7 +134,7 @@ class Cerebro:
         """El audio queda en `00-Entrada/audio/`, tal cual se grabó."""
         if not AUDIO.match(clave):
             raise ValueError("Esa clave no es un audio de la entrada.")
-        self.almacen.escribir_bytes(clave, contenido)  # en modo híbrido, también al bucket
+        self.almacen.escribir_bytes(clave, contenido)
 
     def audio(self, datos: dict) -> dict:
         clave = str(datos.get("clave", ""))
